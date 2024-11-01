@@ -1,0 +1,32 @@
+[project]
+name = "procman"
+version = "1.0.0"
+
+
+[tool.pytest.ini_options]
+pythonpath = ["src", "tests"] 
+log_cli = true
+log_cli_level = "DEBUG"
+#log_cli_format = "%(asctime)s [%(levelname)8s] %(message)s (%(filename)s:%(lineno)s)"
+#log_cli_date_format = "%Y-%m-%d %H:%M:%S"
+
+[tool.black]
+line-length = 160
+skip-string-normalization = true
+
+[tool.isort]
+profile = "black"
+src_paths = [".", "tests"]
+line_length = 160
+
+[tool.ruff]
+line-length = 160
+ignore = ["E741", "E722", "E731"]
+
+[tool.mypy]
+strict_optional = false
+disallow_untyped_calls = true
+warn_unused_configs = true
+# disallow_untyped_defs = true 
+check_untyped_defs = true
+pretty = true
