@@ -29,7 +29,7 @@ class ContentState(Enum):
 
 @dataclass
 class SrcFragment:
-    src: 'SrcFile'
+    src: 'SrcFile' = field(compare=False)
     line_indexes: list[int] = field(default_factory=list)
     state: ContentState = ContentState.UNKNOWN
 
@@ -50,7 +50,8 @@ class SrcFragment:
         line_indexes = []
         state = ContentState.UNCHANGED
 
-        for index, hashed in json_dict.items():
+        for index_str, hashed in json_dict.items():
+            index = int(index_str)
             line_indexes.append(index)
             # Check if the hash corresponds to the source line
             if hash_short(src.lines[index]) != hashed:
@@ -118,7 +119,7 @@ class SrcFile:
     def of_json(json_dict: dict) -> "SrcFile":
         src_file = SrcFile(path=Path(json_dict["path"]), _hash=json_dict["hash"])
         if "fragments" in json_dict:
-            src_file.fragments = [SrcFragment.of_json(self, f) for f in json_dict["fragments"]]
+            src_file.fragments = [SrcFragment.of_json(src_file, f) for f in json_dict["fragments"]]
         return src_file
 
 
