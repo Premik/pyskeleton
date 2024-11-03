@@ -13,21 +13,22 @@ import pytest
 import sys
 
 
+mock_py_content = textwrap.dedent(
+    """\
+    import foo.bar
+
+    def func():
+        pass
+
+    class MyClass:
+        
+        def m1(self):
+            pass
+    """
+)
+
+
 class TestSrcFile:
-
-    description = textwrap.dedent(
-        """\
-            import foo.bar
-
-            def func():
-                pass
-
-            class MyClass:
-                
-                def m1(self):
-                   pass
-            """
-    )
 
     @cached_property
     def project_path(self) -> Path:
@@ -37,15 +38,16 @@ class TestSrcFile:
         return p
 
     @cached_property
-    def mock_py(self) -> Path:
-        mock_py_path = self.project_path / "mock.py"
-        with mock_py_path.open(mode='w') as f:
-            f.write(self.description)
-        return mock_py_path
+    def mock_py_path(self) -> Path:
+        return self.project_path / "mock.py"
+
+    def save_mock_py(self, content: str) -> None:
+        with self.mock_py_path.open(mode='w') as f:
+            f.write(content)
 
     @cached_property
     def _src1(self) -> SrcFile:
-        return SrcFile(self.mock_py)
+        return SrcFile(self.mock_py_path)
 
     @cached_property
     def frag1(self) -> SrcFragment:
@@ -68,6 +70,7 @@ class TestSrcFile:
         return fm
 
     def test_save_load_consistency(self) -> None:
+        self.save_mock_py(mock_py_content)
         j1 = self.src1.to_json()
         j1_str = json.dumps(j1)
         j2 = json.loads(j1_str)
@@ -76,12 +79,41 @@ class TestSrcFile:
         j3_str = json.dumps(j3)
         assert j3_str == j1_str, "The SrcFile object changed after saving and loading"
 
-    def test_fileman_detect_changes(self) -> None:
+    def test_fileman_detect_unchanged(self) -> None:
+        self.save_mock_py(mock_py_content)
         self.file_man.save()
-        self.file_man.load()
+        self.file_man.detect_changes()
         assert len(self.file_man.src_files) == 1
         (s1,) = self.file_man.src_files.values()
         assert s1.state == ContentState.UNCHANGED
+
+    def test_fileman_detect_changed(self) -> None:
+        self.save_mock_py(mock_py_content)
+        self.file_man.save()
+        self.save_mock_py(mock_py_content.replace("m1", "m1_renamed"))
+        self.file_man.detect_changes()
+        assert len(self.file_man.src_files) == 1
+        (s1,) = self.file_man.src_files.values()
+        assert s1.state == ContentState.CHANGED
+
+    def test_fileman_detect_deleted(self) -> None:
+        self.save_mock_py(mock_py_content)
+        self.file_man.save()
+        self.mock_py_path.unlink()
+        self.file_man.detect_changes()
+        assert len(self.file_man.src_files) == 1
+        (s1,) = self.file_man.src_files.values()
+        assert s1.state == ContentState.REMOVED
+
+    def test_fileman_detect_new(self) -> None:
+        if self.mock_py_path.exists():
+            self.mock_py_path.unlink()
+        self.file_man.save()
+        self.save_mock_py(mock_py_content)
+        self.file_man.detect_changes()
+        assert len(self.file_man.src_files) == 1
+        (s1,) = self.file_man.src_files.values()
+        assert s1.state == ContentState.NEW
 
 
 if __name__ == "__main__":

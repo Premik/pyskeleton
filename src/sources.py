@@ -43,7 +43,10 @@ class SrcFragment:
             yield self.src.lines[i]
 
     def to_json(self) -> dict[int, str]:
-        return {i: hash_short(self.src.lines[i]) for i in self.line_indexes}
+        if self.src.path.exists():
+            return {i: hash_short(self.src.lines[i]) for i in self.line_indexes}
+        else:
+            return {}
 
     @staticmethod
     def of_json(src: 'SrcFile', json_dict: dict[int, str]) -> "SrcFragment":
@@ -54,8 +57,8 @@ class SrcFragment:
             index = int(index_str)
             line_indexes.append(index)
             # Check if the hash corresponds to the source line
-            if hash_short(src.lines[index]) != hashed:
-                state = ContentState.CHANGED
+            # if hash_short(src.lines[index]) != hashed:
+            #     state = ContentState.CHANGED
 
         return SrcFragment(src=src, line_indexes=line_indexes, state=state)
 
@@ -69,7 +72,10 @@ class SrcFile:
 
     @cached_property
     def content(self) -> str:
-        return self.path.read_text(encoding="utf8")
+        if self.path.exists():
+            return self.path.read_text(encoding="utf8")
+        else:
+            return ""
 
     @cached_property
     def lines(self) -> list[str]:
@@ -82,7 +88,10 @@ class SrcFile:
         return self._hash
 
     def rehash(self) -> None:
-        self._hash = hash(self.content)
+        if self.path.exists():
+            self._hash = hash(self.content)
+        else:
+            self._hash = None
 
     def set_fragments_state(self, state: ContentState) -> None:
         """Set the state on this file and all its fragments"""
@@ -145,7 +154,6 @@ class FileMan:
             self.src_paths = [self.proj_root_path]
 
     def clear(self) -> None:
-        self.src_paths.clear()
         self.src_files.clear()
 
     def load(self) -> None:
