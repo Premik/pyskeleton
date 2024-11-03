@@ -8,7 +8,7 @@ import pytest
 from pathlib import Path
 from tempfile import NamedTemporaryFile
 from unittest.mock import patch
-from sources import SrcFile, SrcFragment, ContentState
+from sources import SrcFile, SrcFragment, ContentState, FileMan
 import pytest
 import sys
 
@@ -30,10 +30,18 @@ class TestSrcFile:
     )
 
     @cached_property
+    def project_path(self) -> Path:
+        # p = Path(tempfile.mkdtemp())
+        p = Path("/tmp/work/sk")
+        p.mkdir(exist_ok=True)
+        return p
+
+    @cached_property
     def mock_py(self) -> Path:
-        with tempfile.NamedTemporaryFile(delete=False, suffix=".py", mode='w') as f:
-            f.write(TestSrcFile.description)
-            return Path(f.name)
+        mock_py_path = self.project_path / "mock.py"
+        with mock_py_path.open(mode='w') as f:
+            f.write(self.description)
+        return mock_py_path
 
     @cached_property
     def _src1(self) -> SrcFile:
@@ -53,6 +61,12 @@ class TestSrcFile:
         self._src1.fragments.append(self.frag2)
         return self._src1
 
+    @cached_property
+    def file_man(self) -> FileMan:
+        fm = FileMan(self.project_path)
+        fm.src_files[self.src1.path] = self.src1
+        return fm
+
     def test_save_load_consistency(self) -> None:
         j1 = self.src1.to_json()
         j1_str = json.dumps(j1)
@@ -60,8 +74,14 @@ class TestSrcFile:
         src_loaded = SrcFile.of_json(j2)
         j3 = src_loaded.to_json()
         j3_str = json.dumps(j3)
-
         assert j3_str == j1_str, "The SrcFile object changed after saving and loading"
+
+    def test_fileman_detect_changes(self) -> None:
+        self.file_man.save()
+        self.file_man.load()
+        assert len(self.file_man.src_files) == 1
+        (s1,) = self.file_man.src_files.values()
+        assert s1.state == ContentState.UNCHANGED
 
 
 if __name__ == "__main__":

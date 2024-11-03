@@ -29,7 +29,7 @@ class ContentState(Enum):
 
 @dataclass
 class SrcFragment:
-    src: 'SrcFile' = field(compare=False)
+    src: 'SrcFile' = field(compare=False, repr=False)
     line_indexes: list[int] = field(default_factory=list)
     state: ContentState = ContentState.UNKNOWN
 
@@ -64,7 +64,7 @@ class SrcFragment:
 class SrcFile:
     path: Path
     state: ContentState = ContentState.UNKNOWN
-    fragments: list[SrcFragment] = field(default_factory=list)
+    fragments: list[SrcFragment] = field(default_factory=list, repr=False)
     _hash: str = None
 
     @cached_property
@@ -144,7 +144,12 @@ class FileMan:
         if not self.src_paths:
             self.src_paths = [self.proj_root_path]
 
+    def clear(self) -> None:
+        self.src_paths.clear()
+        self.src_files.clear()
+
     def load(self) -> None:
+        self.clear()
         if not self.cache_path.exists():
             return
         with open(self.cache_path, encoding='utf-8') as f:
