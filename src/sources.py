@@ -2,9 +2,12 @@ import base64
 from dataclasses import dataclass, field
 from enum import Enum, auto
 from functools import cached_property
+import json
 import os
 from pathlib import Path
 import hashlib
+import re
+from typing import Any, Generator, Iterator, Optional
 
 
 def hash(s: str, digest=9) -> str:
@@ -17,8 +20,10 @@ def hash_short(s: str) -> str:
 
 
 class ContentState(Enum):
+    UNKNOWN = auto()
     NEW = auto()
     CHANGED = auto()
+    UNCHANGED = auto()
     REMOVED = auto()
 
 
@@ -26,11 +31,38 @@ class ContentState(Enum):
 class SrcFragment:
     src: 'SrcFile'
     line_indexes: list[int] = field(default_factory=list)
+    state: ContentState = ContentState.UNKNOWN
+
+    def __getitem__(self, index) -> str | list[str]:
+        if isinstance(index, slice):
+            return [self.src.lines[i] for i in self.line_indexes[index]]
+        return self.src.lines[self.line_indexes[index]]
+
+    def __iter__(self) -> Generator[str, Any, None]:
+        for i in self.line_indexes:
+            yield self.src.lines[i]
+
+    def to_json(self) -> dict[int, str]:
+        return {i: hash_short(self.src.lines[i]) for i in self.line_indexes}
+
+    @staticmethod
+    def of_json(src: 'SrcFile', json_dict: dict[int, str]) -> "SrcFragment":
+        line_indexes = []
+        state = ContentState.UNCHANGED
+
+        for index, hashed in json_dict.items():
+            line_indexes.append(index)
+            # Check if the hash corresponds to the source line
+            if hash_short(src.lines[index]) != hashed:
+                state = ContentState.CHANGED
+
+        return SrcFragment(src=src, line_indexes=line_indexes, state=state)
 
 
 @dataclass
 class SrcFile:
     path: Path
+    state: ContentState = ContentState.UNKNOWN
     fragments: list[SrcFragment] = field(default_factory=list)
     _hash: str = None
 
@@ -51,19 +83,52 @@ class SrcFile:
     def rehash(self) -> None:
         self._hash = hash(self.content)
 
+    def set_fragments_state(self, state: ContentState) -> None:
+        """Set the state on this file and all its fragments"""
+        self.state = state
+        for fragment in self.fragments:
+            fragment.state = state
+
+    def compare_content(self) -> None:
+        if not self.path.exists():  # Set state as REMOVED if file no longer exists
+            self.set_fragments_state(ContentState.REMOVED)
+            return
+
+        old_hash = self._hash
+        self.rehash()
+
+        if old_hash is None:  # New file
+            self.set_fragments_state(ContentState.NEW)
+            return
+        if old_hash == self._hash:  # Content unchanged
+            self.set_fragments_state(ContentState.UNCHANGED)
+            return
+
+        # Content changed
+        self.set_fragments_state(ContentState.CHANGED)
+
     def to_json(self) -> dict:
-        return {"path": str(self.path), "hash": self.hash}
+        return {
+            "path": str(self.path),
+            "hash": self.hash,
+            "fragments": [f.to_json() for f in self.fragments],
+        }
 
     @staticmethod
     def of_json(json_dict: dict) -> "SrcFile":
-        return SrcFile(path=Path(json_dict["path"]), _hash=json_dict["hash"])
+        src_file = SrcFile(path=Path(json_dict["path"]), _hash=json_dict["hash"])
+        if "fragments" in json_dict:
+            src_file.fragments = [SrcFragment.of_json(self, f) for f in json_dict["fragments"]]
+        return src_file
 
 
 @dataclass
 class FileMan:
     proj_root_path: Path
     src_paths: list[Path] = field(default_factory=list)
+    src_files: dict[Path, SrcFile] = field(default_factory=dict)
     skel_path: Path = field(init=False)
+    cache_path: Optional[Path] = None
 
     def __post_init__(self) -> None:
         if not self.proj_root_path.is_dir() or not self.proj_root_path.exists():
@@ -72,23 +137,49 @@ class FileMan:
         self.skel_path = self.proj_root_path / "skels"
         self.skel_path.mkdir(exist_ok=True)
 
+        if not self.cache_path:
+            self.cache_path = Path(self.skel_path, "cache.json")
+
         if not self.src_paths:
             self.src_paths = [self.proj_root_path]
 
-    @cached_property
-    def sources(self) -> dict[Path, SrcFile]:
-        sources = {}
+    def load(self) -> None:
+        if not self.cache_path.exists():
+            return
+        with open(self.cache_path, encoding='utf-8') as f:
+            json_data = json.loads(f.read())
+        self.src_files = {Path(key): SrcFile.of_json(value) for key, value in json_data.items()}
+
+    def save(self) -> None:
+        json_data = {str(key): value.to_json() for key, value in self.src_files.items()}
+        with open(self.cache_path, 'w', encoding='utf-8') as f:
+            json.dump(json_data, f, indent=2)
+
+    def detect_changes(self) -> None:
+        self.load()
+
+        for src_file_path in self.source_files():
+            src_file = self.src_files.get(src_file_path, None)
+            if not src_file:  # new file
+                self.src_files[src_file_path] = SrcFile(src_file_path, ContentState.NEW)
+                continue
+            src_file.compare_content()
+        for src_file in self.src_files.values():
+            if src_file.state == ContentState.UNKNOWN:
+                # Unknown -> has not been visited since load, means the file has been removed
+                src_file.state = ContentState.REMOVED
+
+    def source_files(self) -> Iterator[Path]:
         for src_path in self.src_paths:
             for dirpath, _, filenames in os.walk(src_path):
                 for filename in filenames:
                     if not filename.endswith('.py'):
                         continue
                     filepath = Path(dirpath) / filename
-                    sources[filepath] = SrcFile(path=filepath)
-        return sources
+                    yield filepath
 
 
 if __name__ == "__main__":
     fm = FileMan(proj_root_path=Path("/wrk/dev/Skeleton"))
-    for src in fm.sources.values():
-        print(src.lines)
+    # for src in fm.sources.values():
+    #     print(src.lines)
