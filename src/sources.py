@@ -48,6 +48,9 @@ class SrcFragment:
         else:
             return {}
 
+    def merge_with(self, other: 'SrcFragment') -> 'None':
+        self.line_indexes = sorted(set(self.line_indexes + other.line_indexes))
+
     @staticmethod
     def of_json(src: 'SrcFile', json_dict: dict[int, str]) -> "SrcFragment":
         line_indexes = []
