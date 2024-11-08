@@ -33,7 +33,7 @@ class SrcFragment:
     line_indexes: list[int] = field(default_factory=list)
     state: ContentState = ContentState.UNKNOWN
 
-    def __getitem__(self, index) -> str | list[str]:
+    def __getitem__(self, index: int | slice) -> str | list[str]:
         if isinstance(index, slice):
             return [self.src.lines[i] for i in self.line_indexes[index]]
         return self.src.lines[self.line_indexes[index]]
@@ -69,6 +69,7 @@ class SrcFragment:
 @dataclass
 class SrcFile:
     path: Path
+    file_man: 'FileMan' = field(compare=False, repr=False)
     state: ContentState = ContentState.UNKNOWN
     fragments: list[SrcFragment] = field(default_factory=list, repr=False)
     _hash: str = None
@@ -83,6 +84,18 @@ class SrcFile:
     @cached_property
     def lines(self) -> list[str]:
         return self.content.splitlines()
+
+    @cached_property
+    def base_name(self) -> str:
+        return self.path.stem
+
+    @cached_property
+    def skel_path(self) -> Path:
+        if not self.file_man:
+            raise ValueError(f"FileMan ref is null")
+        ret = self.file_man.skel_path / self.base_name
+        ret.mkdir(exist_ok=True)
+        return ret
 
     @property
     def hash(self) -> str:
@@ -128,8 +141,8 @@ class SrcFile:
         }
 
     @staticmethod
-    def of_json(json_dict: dict) -> "SrcFile":
-        src_file = SrcFile(path=Path(json_dict["path"]), _hash=json_dict["hash"])
+    def of_json(json_dict: dict, file_man: 'FileMan') -> "SrcFile":
+        src_file = SrcFile(path=Path(json_dict["path"]), file_man=file_man, _hash=json_dict["hash"])
         if "fragments" in json_dict:
             src_file.fragments = [SrcFragment.of_json(src_file, f) for f in json_dict["fragments"]]
         return src_file
@@ -165,7 +178,7 @@ class FileMan:
             return
         with open(self.cache_path, encoding='utf-8') as f:
             json_data = json.loads(f.read())
-        self.src_files = {Path(key): SrcFile.of_json(value) for key, value in json_data.items()}
+        self.src_files = {Path(key): SrcFile.of_json(value, self) for key, value in json_data.items()}
 
     def save(self) -> None:
         json_data = {str(key): value.to_json() for key, value in self.src_files.items()}
@@ -178,7 +191,7 @@ class FileMan:
         for src_file_path in self.source_files():
             src_file = self.src_files.get(src_file_path, None)
             if not src_file:  # new file
-                self.src_files[src_file_path] = SrcFile(src_file_path, ContentState.NEW)
+                self.src_files[src_file_path] = SrcFile(src_file_path, self, ContentState.NEW)
                 continue
             src_file.compare_content()
         for src_file in self.src_files.values():
