@@ -8,6 +8,8 @@ from pathlib import Path
 import hashlib
 import re
 from typing import Any, Generator, Iterator, Optional
+from pathspec import PathSpec
+from pathspec.patterns import GitWildMatchPattern
 
 
 def hash(s: str, digest=9) -> str:
@@ -169,6 +171,15 @@ class FileMan:
         if not self.src_paths:
             self.src_paths = [self.proj_root_path]
 
+    @cached_property
+    def gitignore(self) -> PathSpec:
+        gitignore_path = self.proj_root_path / '.gitignore'
+        if not gitignore_path.exists():
+            return PathSpec.from_lines('gitwildmatch', [])
+
+        with open(gitignore_path) as f:
+            return PathSpec.from_lines('gitwildmatch', f.readlines())
+
     def clear(self) -> None:
         self.src_files.clear()
 
@@ -202,10 +213,14 @@ class FileMan:
     def source_files(self) -> Iterator[Path]:
         for src_path in self.src_paths:
             for dirpath, _, filenames in os.walk(src_path):
+                dirpath = Path(dirpath)
                 for filename in filenames:
                     if not filename.endswith('.py'):
                         continue
-                    filepath = Path(dirpath) / filename
+                    filepath = dirpath / filename
+                    rel_path = filepath.relative_to(self.proj_root_path)
+                    if self.gitignore.match_file(str(rel_path)):
+                        continue
                     yield filepath
 
 

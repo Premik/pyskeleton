@@ -3,7 +3,7 @@ from functools import cached_property
 from pathlib import Path
 import re
 import shutil
-from typing import Iterator, Optional
+from typing import Callable, Iterator, Optional
 
 import jedi
 from jedi.api.classes import Name
@@ -15,7 +15,7 @@ from sources import SrcFile, FileMan, SrcFragment
 class OverviewSection:
     frag: SrcFragment
     name: str = "test"
-    out_lines: list[str] = field(default_factory=list)
+    out_lines: list[str] = field(default_factory=list, repr=False)
 
     def _ensure_index(self, index: int) -> None:
         if index < len(self.out_lines):
@@ -52,12 +52,64 @@ class PythonParser:
     src: SrcFile
     current_name: Name = field(init=False)
     tags: list[str] = field(default_factory=list)
-    root_section: OverviewSection = field(init=False)
+    sections: list[OverviewSection] = field(default_factory=list)
     decorator_re = re.compile(r"@(?P<name>\w+)")
+    dispatch_methods: dict[str, Callable] = field(default_factory=dict, repr=False)
 
-    def __post_init__(self):
+    @property
+    def module_section(self) -> OverviewSection:
+        if not self.sections:
+            return None
+        return self.sections[0]
+
+    @property
+    def current_section(self) -> OverviewSection:
+        if not self.sections:
+            return None
+        return self.sections[-1]
+
+    def push_new_section(self, name: str) -> OverviewSection:
         frg = SrcFragment(self.src)
-        self.root_section = OverviewSection(frg, "globals")
+        ret = OverviewSection(frg, name)
+        self.sections.append(ret)
+        return ret
+
+    def push_module(self) -> OverviewSection:
+        return self.push_new_section("module")
+
+    def push_class(self) -> OverviewSection:
+        return self.push_new_section("module")
+
+    def pop(self) -> OverviewSection:
+        assert self.current_section, "Nothing to pop"
+        self.current_section.save()
+        return self.sections.pop()
+
+    def __post_init__(self) -> None:
+        self.init_default_dispatch_methods()
+
+    def init_default_dispatch_methods(self) -> None:
+        self.dispatch_methods.clear()
+        self.push_module()
+        self.dispatch_methods.update(
+            {
+                'class': self.handle_class,
+                'class-import': self.handle_class,
+                '': self.handle_fail,
+            }
+        )
+
+    def init_debug_output_dispatch_methods(self) -> None:
+        self.dispatch_methods.clear()
+        self.push_new_section("debug")
+        self.dispatch_methods.update({'': self.debug_output})
+
+    def handle_class(self) -> None:
+        # Demo handler
+        pass
+
+    def handle_fail(self) -> None:
+        raise NotImplementedError(f"Handler not implemented for {self.current_name}")
 
     @cached_property
     def script(self) -> jedi.Script:
@@ -101,29 +153,24 @@ class PythonParser:
         for name in self.script.get_names(all_scopes=True):
             self.current_name = name
             self.find_tags()
-            # Dynamically call handler method based on type
-            handler_name = f"handle_{name.type}"
-            handler = getattr(self, handler_name, self.handle_default)
-            handler()
-        self.root_section.save()
+            self.dispatch_handler()
+        self.pop()
 
-    def handle_classx(self) -> None:
-        if self.current_name.line == 31:
-            n = self.current_name
-            print(n.infer())
-            # exit(0)
+    def dispatch_handler(self) -> None:
+        dispatch_keys = [self.current_name.type, '']
+        for tag in self.tags:
+            dispatch_keys.append(f"{self.current_name.type}-{tag}")
 
-        # print(self.current_name.get_definition())
+        # Try dispatch keys from most specific to least
+        dispatch_keys.sort(key=len, reverse=True)
 
-        # Obtain start and end positions
+        for key in dispatch_keys:
+            if key in self.dispatch_methods:
+                self.dispatch_methods[key]()
+                return
+        raise NotImplementedError(f"Handler not found for:{dispatch_keys}")
 
-        # print(f"Class {s.name} definition:")
-        # print(f"  Starts at line {start_line}, column {start_col}")
-        # print(f"  Ends at line {end_line}, column {end_col}")
-        # for i in range(start_line - 1, end_line):
-        #     print(f"{i+1:>3} {self.src.lines[i]}")
-
-    def handle_default(self) -> None:
+    def debug_output(self) -> None:
         s = self.current_name
         ls = self.current_lines
         print(f"{s.line:>3} {s.type[:10]:<10}|{s.name[:20]:<20}|{s.description[:30]:<30} ({len(ls)}){ls[:3]}")
@@ -131,16 +178,16 @@ class PythonParser:
         for line_loc, st in enumerate(self.current_lines):
             line = self.current_range[0] + line_loc
             if line_loc == 0:
-                tp = f"{s.name[:10]}:{s.type}{self.tags}"
+                tp = f"{s.name[:10]}:{s.type}{''.join([f"-{t}" for t in self.tags])}"
             else:
-                tp = "-" * 30
+                tp = "-" * 40
 
-            formatted_line = f"{st+ '#':<82}{line:>3} {tp[:20]:<20}"
-            prev_line = self.root_section[line - 1]
+            formatted_line = f"{st+ '#':<82}{line:>3} {tp[:25]:<25}"
+            prev_line = self.module_section[line - 1]
             if prev_line:
-                formatted_line = f"{prev_line} {tp[:20]:<20}"
+                formatted_line = f"{prev_line} {tp[:25]:<25}"
 
-            self.root_section[line - 1] = formatted_line
+            self.module_section[line - 1] = formatted_line
 
 
 @dataclass
@@ -156,16 +203,17 @@ class ProjectModel:
         self.file_man.detect_changes()
         for src in self.file_man.src_files.values():
             parser = PythonParser(src)
+            parser.init_debug_output_dispatch_methods()
             parser.parse_src()
             # break
 
 
 if __name__ == "__main__":
     root = Path("/wrk/dev/Skeleton")
-    sk_path = root / "skels"
-    if sk_path.exists() and sk_path.is_dir():
-        shutil.rmtree(sk_path)
-    sk_path.mkdir()
+    # sk_path = root / "skels"
+    # if sk_path.exists() and sk_path.is_dir():
+    #     shutil.rmtree(sk_path)
+    # sk_path.mkdir()
     pm = ProjectModel(root)
     pm.parse_all()
     # pm.file_man.detect_changes()

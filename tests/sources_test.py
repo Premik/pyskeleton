@@ -47,7 +47,11 @@ class TestSrcFile:
 
     @cached_property
     def _src1(self) -> SrcFile:
-        return SrcFile(self.mock_py_path)
+        return SrcFile(self.mock_py_path, self._file_man)
+
+    @cached_property
+    def _file_man(self) -> FileMan:
+        return FileMan(self.project_path)
 
     @cached_property
     def frag1(self) -> SrcFragment:
@@ -65,16 +69,15 @@ class TestSrcFile:
 
     @cached_property
     def file_man(self) -> FileMan:
-        fm = FileMan(self.project_path)
-        fm.src_files[self.src1.path] = self.src1
-        return fm
+        self._file_man.src_files[self.src1.path] = self.src1
+        return self._file_man
 
     def test_save_load_consistency(self) -> None:
         self.save_mock_py(mock_py_content)
         j1 = self.src1.to_json()
         j1_str = json.dumps(j1)
         j2 = json.loads(j1_str)
-        src_loaded = SrcFile.of_json(j2)
+        src_loaded = SrcFile.of_json(j2, self._file_man)
         j3 = src_loaded.to_json()
         j3_str = json.dumps(j3)
         assert j3_str == j1_str, "The SrcFile object changed after saving and loading"
