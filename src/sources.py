@@ -53,6 +53,16 @@ class SrcFragment:
     def merge_with(self, other: 'SrcFragment') -> 'None':
         self.line_indexes = sorted(set(self.line_indexes + other.line_indexes))
 
+    def include_range_indices(self, start: int, end: int) -> None:
+        """Add line indices from start to end inclusive to line_indexes"""
+        new_indices = list(range(start, end))
+        self.line_indexes = sorted(set(self.line_indexes + new_indices))
+
+    def exclude_range_indices(self, start: int, end: int) -> None:
+        """Remove line indices from start to end inclusive from line_indexes"""
+        exclude_set = set(range(start, end))
+        self.line_indexes = sorted(i for i in self.line_indexes if i not in exclude_set)
+
     @staticmethod
     def of_json(src: 'SrcFile', json_dict: dict[int, str]) -> "SrcFragment":
         line_indexes = []

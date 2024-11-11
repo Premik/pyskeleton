@@ -24,8 +24,18 @@ class OverviewSection:
         self.out_lines.extend(padding)
 
     @property
+    def out_lines_filtered(self) -> Iterator[str]:
+        started = False
+        for line in self.out_lines:
+            if line is None:
+                continue
+            if started or line.strip():
+                started = True  # Trim empty-only lines from start
+                yield line
+
+    @property
     def content(self) -> str:
-        return "\n".join(self.out_lines)
+        return "\n".join(self.out_lines_filtered)
 
     @property
     def src(self) -> SrcFile:
@@ -50,8 +60,17 @@ class OverviewSection:
             return []
 
         cut_lines = self.out_lines[start:end]
-        self.out_lines[start:end] = []
+        self.frag.exclude_range_indices(start, end)
+        self.out_lines[start:end] = [None] * (end - start)
         return cut_lines
+
+    def paste_lines(self, start: int, lines: list[str]) -> None:
+        if not lines:
+            return
+        self._ensure_index(start + len(lines) - 1)
+        end = start + len(lines)
+        self.frag.include_range_indices(start, end)
+        self.out_lines[start:end] = lines
 
     def save(self) -> None:
         p = self.src.skel_path / f"{self.name}-{self.src.base_name}.py"
@@ -62,7 +81,8 @@ class OverviewSection:
 @dataclass
 class PythonParser:
     src: SrcFile
-    current_name: Name = field(init=False)
+    current_name: Name = None
+    extra_lines_before_current: int = 0
     tags: list[str] = field(default_factory=list)
     sections: list[OverviewSection] = field(default_factory=list)
     decorator_re = re.compile(r"@(?P<name>\w+)")
@@ -117,12 +137,12 @@ class PythonParser:
         )
 
     def claim_current_lines(self) -> None:
-        for line_loc, st in enumerate(self.current_lines):
-            line = self.current_range[0] + line_loc
-            self.current_section[line - 1] = st
+
+        start = self.current_range[0]
+        self.current_section.paste_lines(start, self.current_lines)
+
         if self.parent_section:
             self.parent_section.cut_lines(self.current_range[0], self.current_range[1])
-        # TODO SrcFragmet
 
     def handle_module(self) -> None:
         for line_loc, st in enumerate(self.current_lines):
@@ -134,10 +154,7 @@ class PythonParser:
 
     def handle_class(self) -> None:
         self.push_class(self.current_name.name)
-        for line_loc, st in enumerate(self.current_lines):
-            line = self.current_range[0] + line_loc
-            self.current_section[line_loc] = st
-        self.pop()
+        # self.pop()
 
     def handle_fail(self) -> None:
         raise NotImplementedError(f"Handler not implemented for {self.current_name}")
@@ -155,16 +172,16 @@ class PythonParser:
             return (1, len(self.src.lines))
         start_line, _ = self.current_name.get_definition_start_position()
         end_line, _ = self.current_name.get_definition_end_position()
-        return (start_line, end_line)
+        return (start_line - self.extra_lines_before_current - 1, end_line - 1)
 
     @property
     def current_lines(self) -> list[str]:
         start, end = self.current_range
-        return self.src.lines[start - 1 : end]
+        return self.src.lines[start : end + 1]
 
     def get_prev_lines(self) -> Iterator[str]:
         start, _ = self.current_range
-        for i in range(start - 2, -1, -1):
+        for i in range(start - 1, 0, -1):
             yield self.src.lines[i]
 
     @property
@@ -176,19 +193,24 @@ class PythonParser:
         if "import" in self.current_line:
             self.tags.append("import")
         # prev_lines = self.current_name.get_line_code(10, -1)
+        self.extra_lines_before_current = 0
         for pl in self.get_prev_lines():
             # Walk back through the lines to find any decorators.
             decors = PythonParser.decorator_re.findall(pl)
             if not decors:
                 break  # No more (or any) are found
             self.tags += [f"@{d}" for d in decors]
+            self.extra_lines_before_current += 1
 
     def parse_src(self) -> None:
         self.push_module()
 
         for name in self.script.get_names(all_scopes=True):
+            # if self.parent_section:
+            #     if name.>self.parent_section.
             self.current_name = name
             self.find_tags()
+
             self.dispatch_handler()
         self.pop()
 
@@ -228,7 +250,7 @@ class PythonParser:
                 tp = "-" * 40
 
             formatted_line = f"{st+ '#':<82}{line:>3} {tp[:25]:<25}"
-            prev_line = self.module_section[line - 1]
+            prev_line = self.module_section[line]
             if prev_line:
                 formatted_line = f"{prev_line} {tp[:25]:<25}"
 
@@ -247,8 +269,8 @@ class ProjectModel:
     def parse_all(self) -> None:
         self.file_man.detect_changes()
         for src in self.file_man.src_files.values():
-            # parser = PythonParser(src)
-            # parser.parse_src()
+            parser = PythonParser(src)
+            parser.parse_src()
 
             parser = PythonParser(src)
             parser.parse_debug()
