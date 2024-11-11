@@ -1,14 +1,14 @@
+import re
+import shutil
 from dataclasses import dataclass, field
 from functools import cached_property
 from pathlib import Path
-import re
-import shutil
-from typing import Callable, Iterator, Optional
+from typing import Callable, Iterator
 
 import jedi
 from jedi.api.classes import Name
 
-from sources import SrcFile, FileMan, SrcFragment
+from sources import FileMan, SrcFile, SrcFragment
 
 
 @dataclass
@@ -24,18 +24,8 @@ class OverviewSection:
         self.out_lines.extend(padding)
 
     @property
-    def out_lines_filtered(self) -> Iterator[str]:
-        started = False
-        for line in self.out_lines:
-            if line is None:
-                continue
-            if started or line.strip():
-                started = True  # Trim empty-only lines from start
-                yield line
-
-    @property
     def content(self) -> str:
-        return "\n".join(self.out_lines_filtered)
+        return "\n".join(self.out_lines)
 
     @property
     def src(self) -> SrcFile:
@@ -60,17 +50,8 @@ class OverviewSection:
             return []
 
         cut_lines = self.out_lines[start:end]
-        self.frag.exclude_range_indices(start, end)
-        self.out_lines[start:end] = [None] * (end - start)
+        self.out_lines[start:end] = []
         return cut_lines
-
-    def paste_lines(self, start: int, lines: list[str]) -> None:
-        if not lines:
-            return
-        self._ensure_index(start + len(lines) - 1)
-        end = start + len(lines)
-        self.frag.include_range_indices(start, end)
-        self.out_lines[start:end] = lines
 
     def save(self) -> None:
         p = self.src.skel_path / f"{self.name}-{self.src.base_name}.py"
@@ -137,12 +118,13 @@ class PythonParser:
         )
 
     def claim_current_lines(self) -> None:
-
-        start = self.current_range[0]
-        self.current_section.paste_lines(start, self.current_lines)
+        for line_loc, st in enumerate(self.current_lines):
+            line = self.current_range[0] + line_loc
+            self.current_section[line - 1] = st
 
         if self.parent_section:
             self.parent_section.cut_lines(self.current_range[0], self.current_range[1])
+        # TODO SrcFragmet
 
     def handle_module(self) -> None:
         for line_loc, st in enumerate(self.current_lines):
@@ -172,16 +154,16 @@ class PythonParser:
             return (1, len(self.src.lines))
         start_line, _ = self.current_name.get_definition_start_position()
         end_line, _ = self.current_name.get_definition_end_position()
-        return (start_line - self.extra_lines_before_current - 1, end_line - 1)
+        return (start_line - self.extra_lines_before_current, end_line)
 
     @property
     def current_lines(self) -> list[str]:
         start, end = self.current_range
-        return self.src.lines[start : end + 1]
+        return self.src.lines[start - 1 : end]
 
     def get_prev_lines(self) -> Iterator[str]:
         start, _ = self.current_range
-        for i in range(start - 1, 0, -1):
+        for i in range(start - 2, -1, -1):
             yield self.src.lines[i]
 
     @property
@@ -250,7 +232,7 @@ class PythonParser:
                 tp = "-" * 40
 
             formatted_line = f"{st+ '#':<82}{line:>3} {tp[:25]:<25}"
-            prev_line = self.module_section[line]
+            prev_line = self.module_section[line - 1]
             if prev_line:
                 formatted_line = f"{prev_line} {tp[:25]:<25}"
 

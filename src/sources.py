@@ -1,15 +1,14 @@
 import base64
+import hashlib
+import json
+import os
 from dataclasses import dataclass, field
 from enum import Enum, auto
 from functools import cached_property
-import json
-import os
 from pathlib import Path
-import hashlib
-import re
 from typing import Any, Generator, Iterator, Optional
+
 from pathspec import PathSpec
-from pathspec.patterns import GitWildMatchPattern
 
 
 def hash(s: str, digest=9) -> str:
@@ -109,7 +108,7 @@ class SrcFile:
     @cached_property
     def skel_path(self) -> Path:
         if not self.file_man:
-            raise ValueError(f"FileMan ref is null")
+            raise ValueError("FileMan ref is null")
         ret = self.file_man.skel_path
         for pkg in self.packages:
             ret = ret / pkg

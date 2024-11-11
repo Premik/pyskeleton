@@ -1,17 +1,13 @@
 # test_sources.py
-from functools import cached_property
 import json
-import tempfile
-import textwrap
-from attr import dataclass
-import pytest
-from pathlib import Path
-from tempfile import NamedTemporaryFile
-from unittest.mock import patch
-from sources import SrcFile, SrcFragment, ContentState, FileMan
-import pytest
 import sys
+import textwrap
+from functools import cached_property
+from pathlib import Path
 
+import pytest
+
+from sources import ContentState, FileMan, SrcFile, SrcFragment
 
 mock_py_content = textwrap.dedent(
     """\
