@@ -54,7 +54,7 @@ class OverviewSection:
         return cut_lines
 
     def save(self) -> None:
-        p = self.src.skel_path / f"{self.name}-{self.src.base_name}.py"
+        p = self.src.skel_path / f"{self.name}-{self.src.base_name}.py.txt"
         with open(p, 'w', encoding='utf-8') as f:
             f.write(self.content)
 
