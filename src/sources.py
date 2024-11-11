@@ -33,7 +33,7 @@ class ContentState(Enum):
 class SrcFragment:
     src: 'SrcFile' = field(compare=False, repr=False)
     line_indexes: list[int] = field(default_factory=list)
-    state: ContentState = ContentState.UNKNOWN
+    state: ContentState = field(default=ContentState.UNKNOWN, repr=False)
 
     def __getitem__(self, index: int | slice) -> str | list[str]:
         if isinstance(index, slice):
@@ -92,11 +92,19 @@ class SrcFile:
         return self.path.stem
 
     @cached_property
+    def packages(self) -> list[str]:
+        rel_path = self.path.relative_to(self.file_man.proj_root_path)
+        return list(rel_path.parent.parts)
+
+    @cached_property
     def skel_path(self) -> Path:
         if not self.file_man:
             raise ValueError(f"FileMan ref is null")
-        ret = self.file_man.skel_path / self.base_name
-        ret.mkdir(exist_ok=True)
+        ret = self.file_man.skel_path
+        for pkg in self.packages:
+            ret = ret / pkg
+        ret = ret / self.base_name
+        ret.mkdir(parents=True, exist_ok=True)
         return ret
 
     @property

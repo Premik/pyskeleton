@@ -41,6 +41,18 @@ class OverviewSection:
         self._ensure_index(index)
         self.out_lines[index] = value
 
+    def cut_lines(self, start: int, end: int) -> list[str]:
+        if start < 0 or start >= len(self.out_lines):
+            return []
+
+        end = min(end, len(self.out_lines))
+        if end <= start:
+            return []
+
+        cut_lines = self.out_lines[start:end]
+        self.out_lines[start:end] = []
+        return cut_lines
+
     def save(self) -> None:
         p = self.src.skel_path / f"{self.name}-{self.src.base_name}.py"
         with open(p, 'w', encoding='utf-8') as f:
@@ -68,6 +80,12 @@ class PythonParser:
             return None
         return self.sections[-1]
 
+    @property
+    def parent_section(self) -> OverviewSection:
+        if len(self.sections) < 2:
+            return None
+        return self.sections[-2]
+
     def push_new_section(self, name: str) -> OverviewSection:
         frg = SrcFragment(self.src)
         ret = OverviewSection(frg, name)
@@ -75,10 +93,14 @@ class PythonParser:
         return ret
 
     def push_module(self) -> OverviewSection:
-        return self.push_new_section("module")
+        ret = self.push_new_section("module")
+        self.claim_current_lines()
+        return ret
 
-    def push_class(self) -> OverviewSection:
-        return self.push_new_section("module")
+    def push_class(self, name: str) -> OverviewSection:
+        ret = self.push_new_section(f"class-{name}")
+        self.claim_current_lines()
+        return ret
 
     def pop(self) -> OverviewSection:
         assert self.current_section, "Nothing to pop"
@@ -86,30 +108,42 @@ class PythonParser:
         return self.sections.pop()
 
     def __post_init__(self) -> None:
-        self.init_default_dispatch_methods()
-
-    def init_default_dispatch_methods(self) -> None:
-        self.dispatch_methods.clear()
-        self.push_module()
         self.dispatch_methods.update(
             {
                 'class': self.handle_class,
-                'class-import': self.handle_class,
-                '': self.handle_fail,
+                'class-import': self.handle_module,
+                '': self.handle_skip,
             }
         )
 
-    def init_debug_output_dispatch_methods(self) -> None:
-        self.dispatch_methods.clear()
-        self.push_new_section("debug")
-        self.dispatch_methods.update({'': self.debug_output})
+    def claim_current_lines(self) -> None:
+        for line_loc, st in enumerate(self.current_lines):
+            line = self.current_range[0] + line_loc
+            self.current_section[line - 1] = st
+        if self.parent_section:
+            self.parent_section.cut_lines(self.current_range[0], self.current_range[1])
+        # TODO SrcFragmet
+
+    def handle_module(self) -> None:
+        for line_loc, st in enumerate(self.current_lines):
+            line = self.current_range[0] + line_loc
+            self.module_section[line - 1] = st
+
+    def handle_function(self) -> None:
+        pass
 
     def handle_class(self) -> None:
-        # Demo handler
-        pass
+        self.push_class(self.current_name.name)
+        for line_loc, st in enumerate(self.current_lines):
+            line = self.current_range[0] + line_loc
+            self.current_section[line_loc] = st
+        self.pop()
 
     def handle_fail(self) -> None:
         raise NotImplementedError(f"Handler not implemented for {self.current_name}")
+
+    def handle_skip(self) -> None:
+        print(f"Skipping {self.current_name}")
 
     @cached_property
     def script(self) -> jedi.Script:
@@ -117,14 +151,14 @@ class PythonParser:
 
     @property
     def current_range(self) -> tuple[int, int]:
-        """Returns tuple of (start_line, end_line) for current_name"""
+        if not self.current_name:
+            return (1, len(self.src.lines))
         start_line, _ = self.current_name.get_definition_start_position()
         end_line, _ = self.current_name.get_definition_end_position()
         return (start_line, end_line)
 
     @property
     def current_lines(self) -> list[str]:
-        """Returns source lines for current_name's definition"""
         start, end = self.current_range
         return self.src.lines[start - 1 : end]
 
@@ -150,10 +184,21 @@ class PythonParser:
             self.tags += [f"@{d}" for d in decors]
 
     def parse_src(self) -> None:
+        self.push_module()
+
         for name in self.script.get_names(all_scopes=True):
             self.current_name = name
             self.find_tags()
             self.dispatch_handler()
+        self.pop()
+
+    def parse_debug(self) -> None:
+
+        self.push_new_section("debug")
+        for name in self.script.get_names(all_scopes=True):
+            self.current_name = name
+            self.find_tags()
+            self.debug_output()
         self.pop()
 
     def dispatch_handler(self) -> None:
@@ -173,7 +218,7 @@ class PythonParser:
     def debug_output(self) -> None:
         s = self.current_name
         ls = self.current_lines
-        print(f"{s.line:>3} {s.type[:10]:<10}|{s.name[:20]:<20}|{s.description[:30]:<30} ({len(ls)}){ls[:3]}")
+        # print(f"{s.line:>3} {s.type[:10]:<10}|{s.name[:20]:<20}|{s.description[:30]:<30} ({len(ls)}){ls[:3]}")
 
         for line_loc, st in enumerate(self.current_lines):
             line = self.current_range[0] + line_loc
@@ -202,18 +247,20 @@ class ProjectModel:
     def parse_all(self) -> None:
         self.file_man.detect_changes()
         for src in self.file_man.src_files.values():
+            # parser = PythonParser(src)
+            # parser.parse_src()
+
             parser = PythonParser(src)
-            parser.init_debug_output_dispatch_methods()
-            parser.parse_src()
+            parser.parse_debug()
             # break
 
 
 if __name__ == "__main__":
     root = Path("/wrk/dev/Skeleton")
-    # sk_path = root / "skels"
-    # if sk_path.exists() and sk_path.is_dir():
-    #     shutil.rmtree(sk_path)
-    # sk_path.mkdir()
+    sk_path = root / "skels"
+    if sk_path.exists() and sk_path.is_dir():
+        shutil.rmtree(sk_path)
+    sk_path.mkdir()
     pm = ProjectModel(root)
     pm.parse_all()
     # pm.file_man.detect_changes()
