@@ -24,6 +24,13 @@ mock_py_content = textwrap.dedent(
 )
 
 
+mock_py_content_lines = mock_py_content.splitlines()
+
+
+def mock_py_content_lines_str(start: int, end: int) -> str:
+    return "\n".join(mock_py_content_lines[start:end])
+
+
 class MockData:
 
     @cached_property
@@ -55,7 +62,7 @@ class MockData:
 
     @cached_property
     def frag2(self) -> SrcFragment:
-        return SrcFragment(self._src1, [4, 5])
+        return SrcFragment(self._src1, [5, 6, 7, 8])
 
     @cached_property
     def src1(self) -> SrcFile:

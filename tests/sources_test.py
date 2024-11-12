@@ -62,5 +62,7 @@ class TestSrcFile:
 
 
 if __name__ == "__main__":
+    import logging
 
+    logging.getLogger('faker').setLevel(logging.ERROR)
     pytest.main(sys.argv + ["-s", __file__])

@@ -43,6 +43,10 @@ class SrcFragment:
         for i in self.line_indexes:
             yield self.src.lines[i]
 
+    @property
+    def content(self) -> str:
+        return "\n".join(self)
+
     def to_json(self) -> dict[int, str]:
         if self.src.path.exists():
             return {i: hash_short(self.src.lines[i]) for i in self.line_indexes}
