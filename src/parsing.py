@@ -252,9 +252,11 @@ class ProjectModel:
         self.file_man.detect_changes()
         for src in self.file_man.src_files.values():
             parser = PythonParser(src)
+            parser.script
             parser.parse_src()
 
             parser = PythonParser(src)
+            parser.script
             parser.parse_debug()
             # break
 

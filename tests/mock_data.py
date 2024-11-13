@@ -1,5 +1,7 @@
 # test_sources.py
 import json
+import random
+import string
 import sys
 import textwrap
 from functools import cached_property
@@ -42,7 +44,10 @@ class MockData:
 
     @cached_property
     def mock_py_path(self) -> Path:
-        return self.project_path / "mock.py"
+        base = self.project_path / "mock.py"
+        return base
+        # random_suffix = ''.join(random.choices(string.ascii_lowercase + string.digits, k=6))
+        # return base.with_name(f"mock_{random_suffix}.py")
 
     def save_mock_py(self, content: str) -> None:
         with self.mock_py_path.open(mode='w') as f:
@@ -50,6 +55,7 @@ class MockData:
 
     @cached_property
     def _src1(self) -> SrcFile:
+        self.save_mock_py(mock_py_content)
         return SrcFile(self.mock_py_path, self._file_man)
 
     @cached_property
