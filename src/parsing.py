@@ -45,12 +45,13 @@ class OverviewSection:
         if start < 0 or start >= len(self.out_lines):
             return []
 
-        end = min(end, len(self.out_lines))
+        end = min(end + 1, len(self.out_lines))
         if end <= start:
             return []
 
         cut_lines = self.out_lines[start:end]
-        self.out_lines[start:end] = []
+        self.out_lines[start:end] = [None] * (end - start)
+        self.frag.exclude_range_indices(start, end - 1)
         return cut_lines
 
     def save(self) -> None:
@@ -118,18 +119,21 @@ class PythonParser:
         )
 
     def claim_current_lines(self) -> None:
+        start = self.current_range[0]
+        end = self.current_range[1]
         for line_loc, st in enumerate(self.current_lines):
-            line = self.current_range[0] + line_loc
-            self.current_section[line - 1] = st
+            line = start + line_loc
+            self.current_section[line] = st
+
+        self.current_section.frag.include_range_indices(start, end)
 
         if self.parent_section:
-            self.parent_section.cut_lines(self.current_range[0], self.current_range[1])
-        # TODO SrcFragmet
+            self.parent_section.cut_lines(start, end)
 
     def handle_module(self) -> None:
         for line_loc, st in enumerate(self.current_lines):
             line = self.current_range[0] + line_loc
-            self.module_section[line - 1] = st
+            self.module_section[line] = st
 
     def handle_function(self) -> None:
         pass
@@ -151,19 +155,20 @@ class PythonParser:
     @property
     def current_range(self) -> tuple[int, int]:
         if not self.current_name:
-            return (1, len(self.src.lines))
+            return (0, len(self.src.lines) - 1)
         start_line, _ = self.current_name.get_definition_start_position()
         end_line, _ = self.current_name.get_definition_end_position()
-        return (start_line - self.extra_lines_before_current, end_line)
+        # Convert lines to start from 0
+        return (start_line - self.extra_lines_before_current - 1, end_line - 1)
 
     @property
     def current_lines(self) -> list[str]:
         start, end = self.current_range
-        return self.src.lines[start - 1 : end]
+        return self.src.lines[start : end + 1]
 
     def get_prev_lines(self) -> Iterator[str]:
         start, _ = self.current_range
-        for i in range(start - 2, -1, -1):
+        for i in range(start - 1, 0, -1):
             yield self.src.lines[i]
 
     @property

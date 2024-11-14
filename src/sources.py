@@ -57,14 +57,24 @@ class SrcFragment:
         self.line_indexes = sorted(set(self.line_indexes + other.line_indexes))
 
     def include_range_indices(self, start: int, end: int) -> None:
-        """Add line indices from start to end inclusive to line_indexes"""
-        new_indices = list(range(start, end))
+        new_indices = list(range(start, end + 1))
         self.line_indexes = sorted(set(self.line_indexes + new_indices))
 
     def exclude_range_indices(self, start: int, end: int) -> None:
-        """Remove line indices from start to end inclusive from line_indexes"""
-        exclude_set = set(range(start, end))
+        exclude_set = set(range(start, end + 1))
         self.line_indexes = sorted(i for i in self.line_indexes if i not in exclude_set)
+
+    @property
+    def start(self) -> int:
+        if not self.line_indexes:
+            return -1
+        return self.line_indexes[0]
+
+    @property
+    def end(self) -> int:
+        if not self.line_indexes:
+            return -1
+        return self.line_indexes[-1]
 
     @staticmethod
     def of_json(src: 'SrcFile', json_dict: dict[int, str]) -> "SrcFragment":

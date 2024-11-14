@@ -47,6 +47,7 @@ class TestSrcFile:
 
     def test_fileman_detect_new(self) -> None:
         mock = MockData()
+        mock.src1
         if mock.mock_py_path.exists():
             mock.mock_py_path.unlink()
         mock.file_man.save()
