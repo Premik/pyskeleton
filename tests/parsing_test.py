@@ -44,7 +44,7 @@ class TestSection:
         assert len(p.current_lines) == lines
         # names = [name for name in self.pp1.script.get_names(all_scopes=True)]
         # assert names
-        assert cs.out_lines == p.current_lines
+        assert cs.out_lines_raw == p.current_lines
         assert cs.frag.start == 0
         assert cs.frag.end == lines - 1
 
@@ -54,11 +54,12 @@ class TestSection:
         assert cs.frag.start == 0
         assert cs.frag.end == lines - 1
         assert len(cs.frag.line_indexes) == lines - 2
-        assert cs.out_lines[0] == "import foo.bar"
-        assert cs.out_lines[2] == None
-        assert cs.out_lines[3] == None
-        assert cs.out_lines[4] == ""
+        assert cs.out_lines_raw[0] == "import foo.bar"
+        assert cs.out_lines_raw[2] == None
+        assert cs.out_lines_raw[3] == None
+        assert cs.out_lines_raw[4] == ""
 
+        assert len(list(cs.out_lines())) == lines - 2
         # assert p.
 
 

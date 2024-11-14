@@ -15,17 +15,28 @@ from sources import FileMan, SrcFile, SrcFragment
 class OverviewSection:
     frag: SrcFragment
     name: str = "test"
-    out_lines: list[str] = field(default_factory=list, repr=False)
+    out_lines_raw: list[str] = field(default_factory=list, repr=False)
 
     def _ensure_index(self, index: int) -> None:
-        if index < len(self.out_lines):
+        if index < len(self.out_lines_raw):
             return
-        padding = [''] * (index + 1 - len(self.out_lines))
-        self.out_lines.extend(padding)
+        padding = [''] * (index + 1 - len(self.out_lines_raw))
+        self.out_lines_raw.extend(padding)
+
+    def out_lines(self) -> Iterator[str]:
+        started = True
+        for l in self.out_lines_raw:
+            if l is None:
+                continue
+            if started:  # Skip leading blank lines
+                if l.strip() == "":
+                    continue
+                started = False
+            yield l
 
     @property
     def content(self) -> str:
-        return "\n".join(self.out_lines)
+        return "\n".join(self.out_lines())
 
     @property
     def src(self) -> SrcFile:
@@ -33,24 +44,24 @@ class OverviewSection:
 
     def __getitem__(self, index: int | slice) -> str | list[str]:
         if isinstance(index, slice):
-            return self.out_lines[index]
+            return self.out_lines_raw[index]
         self._ensure_index(index)
-        return self.out_lines[index]
+        return self.out_lines_raw[index]
 
     def __setitem__(self, index: int, value: str) -> None:
         self._ensure_index(index)
-        self.out_lines[index] = value
+        self.out_lines_raw[index] = value
 
     def cut_lines(self, start: int, end: int) -> list[str]:
-        if start < 0 or start >= len(self.out_lines):
+        if start < 0 or start >= len(self.out_lines_raw):
             return []
 
-        end = min(end + 1, len(self.out_lines))
+        end = min(end + 1, len(self.out_lines_raw))
         if end <= start:
             return []
 
-        cut_lines = self.out_lines[start:end]
-        self.out_lines[start:end] = [None] * (end - start)
+        cut_lines = self.out_lines_raw[start:end]
+        self.out_lines_raw[start:end] = [None] * (end - start)
         self.frag.exclude_range_indices(start, end - 1)
         return cut_lines
 
