@@ -45,6 +45,8 @@ class OverviewSection:
     def __getitem__(self, index: int | slice) -> str | list[str]:
         if isinstance(index, slice):
             return self.out_lines_raw[index]
+        if index < 0:
+            return None
         self._ensure_index(index)
         return self.out_lines_raw[index]
 
@@ -115,6 +117,11 @@ class PythonParser:
         self.claim_current_lines()
         return ret
 
+    def push_function(self, name: str) -> OverviewSection:
+        ret = self.push_new_section(f"fn-{name}")
+        self.claim_current_lines()
+        return ret
+
     def pop(self) -> OverviewSection:
         assert self.current_section, "Nothing to pop"
         self.current_section.save()
@@ -125,6 +132,8 @@ class PythonParser:
             {
                 'class': self.handle_class,
                 'class-import': self.handle_module,
+                'function-import': self.handle_module,
+                'function': self.handle_function,
                 '': self.handle_skip,
             }
         )
@@ -147,7 +156,7 @@ class PythonParser:
             self.module_section[line] = st
 
     def handle_function(self) -> None:
-        pass
+        self.push_function(self.current_name.name)
 
     def handle_class(self) -> None:
         self.push_class(self.current_name.name)
@@ -207,6 +216,9 @@ class PythonParser:
             # if self.parent_section:
             #     if name.>self.parent_section.
             self.current_name = name
+            if self.current_range[1] > self.current_section.frag.end:
+                # The new name is after end of the current section, end the current section
+                self.pop()
             self.find_tags()
 
             self.dispatch_handler()
@@ -247,12 +259,12 @@ class PythonParser:
             else:
                 tp = "-" * 40
 
-            formatted_line = f"{st+ '#':<82}{line:>3} {tp[:25]:<25}"
-            prev_line = self.module_section[line - 1]
+            formatted_line = f"{st+ '#':<82}{line+1:>3} {tp[:25]:<25}"
+            prev_line = self.module_section[line]
             if prev_line:
                 formatted_line = f"{prev_line} {tp[:25]:<25}"
 
-            self.module_section[line - 1] = formatted_line
+            self.module_section[line] = formatted_line
 
 
 @dataclass
