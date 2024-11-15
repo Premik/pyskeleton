@@ -55,6 +55,7 @@ class TestSection:
         assert cs.frag.end == lines - 1
         assert len(cs.frag.line_indexes) == lines - 2
         assert cs.out_lines_raw[0] == "import foo.bar"
+        assert cs.out_lines_raw[1] == ""
         assert cs.out_lines_raw[2] == None
         assert cs.out_lines_raw[3] == None
         assert cs.out_lines_raw[4] == ""

@@ -60,13 +60,13 @@ class OverviewSection:
         if start < 0 or start >= len(self.out_lines_raw):
             return []
 
-        end = min(end + 1, len(self.out_lines_raw))
-        if end <= start:
+        end = min(end, len(self.out_lines_raw))
+        if end < start:
             return []
 
-        cut_lines = self.out_lines_raw[start:end]
+        cut_lines = self.out_lines_raw[start : end + 1]
         self.clear_lines(start, end)
-        self.frag.exclude_range_indices(start, end - 1)
+        self.frag.exclude_range_indices(start, end)
         return cut_lines
 
     def paste_lines(self, lines: list[str], start: int = 0) -> None:
@@ -74,14 +74,14 @@ class OverviewSection:
             self[i] = line
 
     def clear_lines(self, start: int = 0, end: int | None = None) -> None:
-        if end is None:
-            end = len(self.out_lines_raw)
-        if start < 0 or start >= len(self.out_lines_raw):
-            return
-        end = min(end, len(self.out_lines_raw))
+        if end is None or start >= len(self.out_lines_raw):
+            end = len(self.out_lines_raw) - 1
+        if start < 0:
+            start = 0
+
         if end <= start:
             return
-        self.out_lines_raw[start:end] = [None] * (end - start)
+        self.out_lines_raw[start : end + 1] = [None] * (end - start + 1)
 
     def set_lines(self, lines: list[str], start: int = 0) -> None:
         self.clear_lines()
@@ -176,7 +176,8 @@ class PythonParser:
             self.parent_section.cut_lines(start, end)
 
     def handle_import(self) -> None:
-        # self.current_section.clear_lines()
+        cs = self.current_section
+        cs.clear_lines(self.current_range[0], self.current_range[1])
         pass
 
     def handle_function(self) -> None:
