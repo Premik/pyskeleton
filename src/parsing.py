@@ -13,7 +13,7 @@ from sources import FileMan, SrcFile, SrcFragment
 
 @dataclass
 class OverviewSection:
-    frag: SrcFragment
+    frag: SrcFragment = field(repr=False)
     name: str = "test"
     parent_name: str = ""
 
@@ -79,7 +79,7 @@ class OverviewSection:
         if start < 0:
             start = 0
 
-        if end <= start:
+        if end < start:
             return
         self.out_lines_raw[start : end + 1] = [None] * (end - start + 1)
 
@@ -145,6 +145,7 @@ class PythonParser:
         pn = self.current_section.name
         ret = self.push_new_section(f"fn-{name}")
         ret.parent_name = pn
+
         return ret
 
     def pop(self) -> OverviewSection:
@@ -155,9 +156,10 @@ class PythonParser:
     def __post_init__(self) -> None:
         self.dispatch_methods.update(
             {
-                'class': self.handle_class,
+                'module-import': self.handle_import,
                 'class-import': self.handle_import,
                 'function-import': self.handle_import,
+                'class': self.handle_class,
                 'function': self.handle_function,
                 '': self.handle_skip,
             }
@@ -192,7 +194,10 @@ class PythonParser:
         raise NotImplementedError(f"Handler not implemented for {self.current_name}")
 
     def handle_skip(self) -> None:
-        print(f"Skipping {self.current_name}")
+        s = self.current_name
+        cr = self.current_range
+
+        print(f"Skipping {cr[0]:>3}{cr[1]:>3} {s.name[:10]:>10}:{s.type:12} {s}")
 
     @cached_property
     def script(self) -> jedi.Script:
@@ -235,6 +240,10 @@ class PythonParser:
             self.tags += [f"@{d}" for d in decors]
             self.extra_lines_before_current += 1
 
+    def pop_if_neded(self, line_end: int) -> None:
+        while self.sections and line_end > self.current_section.frag.end:
+            self.pop()
+
     def parse_src(self) -> None:
         self.push_module()
 
@@ -242,9 +251,8 @@ class PythonParser:
             # if self.parent_section:
             #     if name.>self.parent_section.
             self.current_name = name
-            if self.current_range[1] > self.current_section.frag.end:
-                # The new name is after end of the current section, end the current section
-                self.pop()
+            self.pop_if_neded(self.current_range[1])
+
             self.find_tags()
 
             self.dispatch_handler()
@@ -253,6 +261,7 @@ class PythonParser:
     def parse_debug(self) -> None:
 
         self.push_new_section("debug")
+        self.module_section.clear_lines()
         for name in self.script.get_names(all_scopes=True):
             self.current_name = name
             self.find_tags()
@@ -305,6 +314,8 @@ class ProjectModel:
     def parse_all(self) -> None:
         self.file_man.detect_changes()
         for src in self.file_man.src_files.values():
+            # if "1" not in str(src.path):
+            #     continue
             parser = PythonParser(src)
             parser.script
             parser.parse_src()
