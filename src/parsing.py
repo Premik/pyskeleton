@@ -15,6 +15,8 @@ from sources import FileMan, SrcFile, SrcFragment
 class OverviewSection:
     frag: SrcFragment
     name: str = "test"
+    parent_name: str = ""
+
     out_lines_raw: list[str] = field(default_factory=list, repr=False)
 
     def _ensure_index(self, index: int) -> None:
@@ -63,12 +65,34 @@ class OverviewSection:
             return []
 
         cut_lines = self.out_lines_raw[start:end]
-        self.out_lines_raw[start:end] = [None] * (end - start)
+        self.clear_lines(start, end)
         self.frag.exclude_range_indices(start, end - 1)
         return cut_lines
 
+    def paste_lines(self, lines: list[str], start: int = 0) -> None:
+        for i, line in enumerate(lines, start=start):
+            self[i] = line
+
+    def clear_lines(self, start: int = 0, end: int | None = None) -> None:
+        if end is None:
+            end = len(self.out_lines_raw)
+        if start < 0 or start >= len(self.out_lines_raw):
+            return
+        end = min(end, len(self.out_lines_raw))
+        if end <= start:
+            return
+        self.out_lines_raw[start:end] = [None] * (end - start)
+
+    def set_lines(self, lines: list[str], start: int = 0) -> None:
+        self.clear_lines()
+        self.paste_lines(lines, start)
+
     def save(self) -> None:
-        p = self.src.skel_path / f"{self.name}-{self.src.base_name}.py.txt"
+        p = self.src.skel_path
+        if self.parent_name:
+            p = p / self.parent_name
+        p.mkdir(parents=True, exist_ok=True)
+        p = p / f"{self.name}-{self.src.base_name}.py.txt"
         with open(p, 'w', encoding='utf-8') as f:
             f.write(self.content)
 
@@ -105,21 +129,22 @@ class PythonParser:
         frg = SrcFragment(self.src)
         ret = OverviewSection(frg, name)
         self.sections.append(ret)
+        self.claim_current_lines()
         return ret
 
     def push_module(self) -> OverviewSection:
         ret = self.push_new_section("module")
-        self.claim_current_lines()
         return ret
 
     def push_class(self, name: str) -> OverviewSection:
         ret = self.push_new_section(f"class-{name}")
-        self.claim_current_lines()
+        ret.parent_name = ret.name
         return ret
 
     def push_function(self, name: str) -> OverviewSection:
+        pn = self.current_section.name
         ret = self.push_new_section(f"fn-{name}")
-        self.claim_current_lines()
+        ret.parent_name = pn
         return ret
 
     def pop(self) -> OverviewSection:
@@ -131,8 +156,8 @@ class PythonParser:
         self.dispatch_methods.update(
             {
                 'class': self.handle_class,
-                'class-import': self.handle_module,
-                'function-import': self.handle_module,
+                'class-import': self.handle_import,
+                'function-import': self.handle_import,
                 'function': self.handle_function,
                 '': self.handle_skip,
             }
@@ -150,13 +175,13 @@ class PythonParser:
         if self.parent_section:
             self.parent_section.cut_lines(start, end)
 
-    def handle_module(self) -> None:
-        for line_loc, st in enumerate(self.current_lines):
-            line = self.current_range[0] + line_loc
-            self.module_section[line] = st
+    def handle_import(self) -> None:
+        # self.current_section.clear_lines()
+        pass
 
     def handle_function(self) -> None:
-        self.push_function(self.current_name.name)
+        cn = self.current_name
+        self.push_function(cn.name)
 
     def handle_class(self) -> None:
         self.push_class(self.current_name.name)
@@ -291,10 +316,15 @@ class ProjectModel:
 
 if __name__ == "__main__":
     root = Path("/wrk/dev/Skeleton")
+    trg = Path("/tmp/work/skel")
+    if trg.exists() and trg.is_dir():
+        shutil.rmtree(trg)
+    trg.mkdir(exist_ok=True)
+
     sk_path = root / "skels"
-    if sk_path.exists() and sk_path.is_dir():
-        shutil.rmtree(sk_path)
-    sk_path.mkdir()
+    if not sk_path.exists():
+        sk_path.symlink_to(trg, target_is_directory=True)
+
     pm = ProjectModel(root)
     pm.parse_all()
     # pm.file_man.detect_changes()
