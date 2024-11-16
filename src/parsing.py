@@ -46,9 +46,21 @@ class OverviewSection:
     def remove_blank_lines(self) -> None:
         self.out_lines_raw = [line if line is not None and line.strip() != "" else None for line in self.out_lines_raw]
 
+    def type_from_name(self, name: str) -> str:
+        if not name:
+            return ""
+        if '-' in name:
+            return name.split('-', 1)[0]
+        else:
+            return ""
+
     @property
     def type(self) -> str:
-        return self.name.split('-', 1)[0]
+        return self.type_from_name(self.name)
+
+    @property
+    def parent_type(self) -> str:
+        return self.type_from_name(self.parent_name)
 
     @property
     def src(self) -> SrcFile:
@@ -117,6 +129,21 @@ class PythonParser:
     decorator_re = re.compile(r"@(?P<name>\w+)")
     dispatch_methods: dict[str, Callable] = field(default_factory=dict, repr=False)
 
+    def __post_init__(self) -> None:
+        self.dispatch_methods.update(
+            {
+                'module-import': self.handle_import,
+                'class-import': self.handle_import,
+                'function-import': self.handle_import,
+                'function-@property': self.handle_property,
+                'function-@cached_property': self.handle_property,
+                'class': self.handle_class,
+                'class.statement': self.handle_class_statement,
+                'function': self.handle_function,
+                '': self.handle_skip,
+            }
+        )
+
     @property
     def module_section(self) -> OverviewSection:
         if not self.sections:
@@ -170,20 +197,6 @@ class PythonParser:
         parent_cs.paste_lines(cs.out_lines(), cs.frag.start)
         return cs
 
-    def __post_init__(self) -> None:
-        self.dispatch_methods.update(
-            {
-                'module-import': self.handle_import,
-                'class-import': self.handle_import,
-                'function-import': self.handle_import,
-                'function-@property': self.handle_property,
-                'function-@cached_property': self.handle_property,
-                'class': self.handle_class,
-                'function': self.handle_function,
-                '': self.handle_skip,
-            }
-        )
-
     def claim_current_lines(self) -> None:
         start = self.current_range[0]
         end = self.current_range[1]
@@ -212,10 +225,25 @@ class PythonParser:
         sum = re.sub(r'self\s*,?', '', sum)
         q = "[\"']?"
         sum = re.sub(f'{q}', '', sum)
-        sum = re.sub(f'_+', '_', sum)
+        sum = re.sub(r'\s+', '', sum)
+        # sum = re.sub(f'_+', '_', sum)
         sum = re.sub(f'->\s*{q}None{q}', '', sum)
+        tags = ''.join(self.tags)
+        if tags:
+            tags += ' '
+        sum = f"{tags}{sum}"
         cs.set_lines([sum])
-        cs.remove_whitespaces()
+        # cs.remove_whitespaces()
+
+    def handle_class_statement(self) -> None:
+        cs = self.current_section
+        cn = self.current_name
+        code = cn.get_line_code()
+        code = re.sub(r'\s+', '', code)
+        cs.paste_lines([code], self.current_range[0])
+        # cs.set_lines(["FOO"], cs.frag.start)
+        # cs.clear_lines(self.current_range[0], self.current_range[1])
+        # cs.remove_whitespaces()
 
     def handle_property(self) -> None:
         cn = self.current_name
@@ -229,6 +257,7 @@ class PythonParser:
             return_type = match.group(1)
         sum = f"{cn.name}{return_type}"
         cs.set_lines([sum])
+        cs.remove_whitespaces()
 
     def handle_class(self) -> None:
         self.push_class(self.current_name.name)
@@ -303,7 +332,7 @@ class PythonParser:
 
     def parse_debug(self) -> None:
 
-        self.push_new_section("debug")
+        self.push_new_section("module-debug")
         self.module_section.clear_lines()
         for name in self.script.get_names(all_scopes=True):
             self.current_name = name
@@ -312,10 +341,19 @@ class PythonParser:
         self.pop()
 
     def dispatch_handler(self) -> None:
-        dispatch_keys = [self.current_name.type, '']
+
+        # parent_type = self.current_section.parent_type
+        parent_type = self.current_section.type
+        if parent_type:
+            parent_type += "."
+
+        dispatch_keys = [self.current_name.type, f"{parent_type}{self.current_name.type}", '']
+
         for tag in self.tags:
             dispatch_keys.append(f"{self.current_name.type}-{tag}")
+            dispatch_keys.append(f"{parent_type}{self.current_name.type}-{tag}")
 
+        dispatch_keys = list(dict.fromkeys(dispatch_keys))
         # Try dispatch keys from most specific to least
         dispatch_keys.sort(key=len, reverse=True)
 
