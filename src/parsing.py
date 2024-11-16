@@ -9,114 +9,7 @@ import jedi
 from jedi.api.classes import Name, BaseSignature
 
 from sources import FileMan, SrcFile, SrcFragment
-
-
-@dataclass
-class OverviewSection:
-    frag: SrcFragment = field(repr=False)
-    name: str = "test"
-    parent_name: str = ""
-
-    out_lines_raw: list[str] = field(default_factory=list, repr=False)
-
-    def _ensure_index(self, index: int) -> None:
-        if index < len(self.out_lines_raw):
-            return
-        padding = [''] * (index + 1 - len(self.out_lines_raw))
-        self.out_lines_raw.extend(padding)
-
-    def out_lines(self) -> Iterator[str]:
-        started = True
-        for l in self.out_lines_raw:
-            if l is None:
-                continue
-            if started:  # Skip leading blank lines
-                if l.strip() == "":
-                    continue
-                started = False
-            yield l
-
-    @property
-    def content(self) -> str:
-        return "\n".join(self.out_lines())
-
-    def remove_whitespaces(self) -> None:
-        self.out_lines_raw = [re.sub(r'\s+', '', line) if line is not None else None for line in self.out_lines_raw]
-
-    def remove_blank_lines(self) -> None:
-        self.out_lines_raw = [line if line is not None and line.strip() != "" else None for line in self.out_lines_raw]
-
-    def type_from_name(self, name: str) -> str:
-        if not name:
-            return ""
-        if '-' in name:
-            return name.split('-', 1)[0]
-        else:
-            return ""
-
-    @property
-    def type(self) -> str:
-        return self.type_from_name(self.name)
-
-    @property
-    def parent_type(self) -> str:
-        return self.type_from_name(self.parent_name)
-
-    @property
-    def src(self) -> SrcFile:
-        return self.frag.src
-
-    def __getitem__(self, index: int | slice) -> str | list[str]:
-        if isinstance(index, slice):
-            return self.out_lines_raw[index]
-        if index < 0:
-            return None
-        self._ensure_index(index)
-        return self.out_lines_raw[index]
-
-    def __setitem__(self, index: int, value: str) -> None:
-        self._ensure_index(index)
-        self.out_lines_raw[index] = value
-
-    def cut_lines(self, start: int, end: int) -> list[str]:
-        if start < 0 or start >= len(self.out_lines_raw):
-            return []
-
-        end = min(end, len(self.out_lines_raw))
-        if end < start:
-            return []
-
-        cut_lines = self.out_lines_raw[start : end + 1]
-        self.clear_lines(start, end)
-        self.frag.exclude_range_indices(start, end)
-        return cut_lines
-
-    def paste_lines(self, lines: Iterator[str], start: int = 0) -> None:
-        for i, line in enumerate(lines, start=start):
-            self[i] = line
-
-    def clear_lines(self, start: int = 0, end: int | None = None) -> None:
-        if end is None or start >= len(self.out_lines_raw):
-            end = len(self.out_lines_raw) - 1
-        if start < 0:
-            start = 0
-
-        if end < start:
-            return
-        self.out_lines_raw[start : end + 1] = [None] * (end - start + 1)
-
-    def set_lines(self, lines: list[str], start: int = 0) -> None:
-        self.clear_lines()
-        self.paste_lines(lines, start)
-
-    def save(self) -> None:
-        p = self.src.skel_path
-        if self.parent_name:
-            p = p / self.parent_name
-        p.mkdir(parents=True, exist_ok=True)
-        p = p / f"{self.name}.py.txt"
-        with open(p, 'w', encoding='utf-8') as f:
-            f.write(self.content)
+from overview import OverviewSection
 
 
 @dataclass
@@ -139,6 +32,7 @@ class PythonParser:
                 'function-@cached_property': self.handle_property,
                 'class': self.handle_class,
                 'class.statement': self.handle_class_statement,
+                'module.statement': self.handle_module_statement,
                 'function': self.handle_function,
                 '': self.handle_skip,
             }
@@ -241,6 +135,20 @@ class PythonParser:
         code = cn.get_line_code()
         code = re.sub(r'\s+', '', code)
         cs.paste_lines([code], self.current_range[0])
+        # cs.set_lines(["FOO"], cs.frag.start)
+        # cs.clear_lines(self.current_range[0], self.current_range[1])
+        # cs.remove_whitespaces()
+
+    def handle_module_statement(self) -> None:
+        cs = self.current_section
+        assert cs == self.module_section
+        # Drop for now
+        cs.clear_lines(self.current_range[0], self.current_range[1])
+        # cn = self.current_name
+        # code = cn.get_line_code()
+        # code = re.sub(r'\s+', '', code)
+        # code = "XX"
+        # cs.paste_lines([code], self.current_range[0])
         # cs.set_lines(["FOO"], cs.frag.start)
         # cs.clear_lines(self.current_range[0], self.current_range[1])
         # cs.remove_whitespaces()
