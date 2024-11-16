@@ -40,6 +40,16 @@ class OverviewSection:
     def content(self) -> str:
         return "\n".join(self.out_lines())
 
+    def remove_whitespaces(self) -> None:
+        self.out_lines_raw = [re.sub(r'\s+', '', line) if line is not None else None for line in self.out_lines_raw]
+
+    def remove_blank_lines(self) -> None:
+        self.out_lines_raw = [line if line is not None and line.strip() != "" else None for line in self.out_lines_raw]
+
+    @property
+    def type(self) -> str:
+        return self.name.split('-', 1)[0]
+
     @property
     def src(self) -> SrcFile:
         return self.frag.src
@@ -69,7 +79,7 @@ class OverviewSection:
         self.frag.exclude_range_indices(start, end)
         return cut_lines
 
-    def paste_lines(self, lines: list[str], start: int = 0) -> None:
+    def paste_lines(self, lines: Iterator[str], start: int = 0) -> None:
         for i, line in enumerate(lines, start=start):
             self[i] = line
 
@@ -92,7 +102,7 @@ class OverviewSection:
         if self.parent_name:
             p = p / self.parent_name
         p.mkdir(parents=True, exist_ok=True)
-        p = p / f"{self.name}-{self.src.base_name}.py.txt"
+        p = p / f"{self.name}.py.txt"
         with open(p, 'w', encoding='utf-8') as f:
             f.write(self.content)
 
@@ -132,8 +142,8 @@ class PythonParser:
         self.claim_current_lines()
         return ret
 
-    def push_module(self) -> OverviewSection:
-        ret = self.push_new_section("module")
+    def push_module(self, name: str) -> OverviewSection:
+        ret = self.push_new_section(f"module-{name}")
         return ret
 
     def push_class(self, name: str) -> OverviewSection:
@@ -143,15 +153,22 @@ class PythonParser:
 
     def push_function(self, name: str) -> OverviewSection:
         pn = self.current_section.name
-        ret = self.push_new_section(f"fn-{name}")
+        ret = self.push_new_section(f"function-{name}")
         ret.parent_name = pn
 
         return ret
 
     def pop(self) -> OverviewSection:
-        assert self.current_section, "Nothing to pop"
-        self.current_section.save()
-        return self.sections.pop()
+        cs = self.current_section
+        assert cs, "Nothing to pop"
+        self.sections.pop()
+        parent_cs = self.current_section
+        if cs.type in ["module", "class", "debug"]:
+            cs.remove_blank_lines()
+            cs.save()
+            return cs
+        parent_cs.paste_lines(cs.out_lines(), cs.frag.start)
+        return cs
 
     def __post_init__(self) -> None:
         self.dispatch_methods.update(
@@ -190,11 +207,28 @@ class PythonParser:
         self.push_function(cn.name)
         sig: BaseSignature = cn.get_signatures()[0]
         cs = self.current_section
-        # cs.set_lines(["test"])
+
+        sum = f"{cn.get_type_hint()}"
+        sum = re.sub(r'self\s*,?', '', sum)
+        q = "[\"']?"
+        sum = re.sub(f'{q}', '', sum)
+        sum = re.sub(f'_+', '_', sum)
+        sum = re.sub(f'->\s*{q}None{q}', '', sum)
+        cs.set_lines([sum])
+        cs.remove_whitespaces()
 
     def handle_property(self) -> None:
         cn = self.current_name
         self.push_function(cn.name)
+        cs = self.current_section
+        function_signature = cn.get_line_code()
+        # Regular expression to find return type hint
+        match = re.search(r'(->\s*[a-zA-Z_][a-zA-Z0-9_]*)', function_signature)
+        return_type = ""
+        if match:
+            return_type = match.group(1)
+        sum = f"{cn.name}{return_type}"
+        cs.set_lines([sum])
 
     def handle_class(self) -> None:
         self.push_class(self.current_name.name)
@@ -254,7 +288,7 @@ class PythonParser:
             self.pop()
 
     def parse_src(self) -> None:
-        self.push_module()
+        self.push_module(self.src.base_name)
 
         for name in self.script.get_names(all_scopes=True, definitions=True):
             # if self.parent_section:
