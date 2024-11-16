@@ -1,6 +1,8 @@
+from functools import cached_property
+from pathlib import Path
 import re
 from dataclasses import dataclass, field
-from typing import Iterator
+from typing import Iterable, Iterator
 
 from sources import SrcFragment, SrcFile
 
@@ -85,7 +87,7 @@ class OverviewSection:
         self.frag.exclude_range_indices(start, end)
         return cut_lines
 
-    def paste_lines(self, lines: Iterator[str], start: int = 0) -> None:
+    def paste_lines(self, lines: Iterable[str], start: int = 0) -> None:
         for i, line in enumerate(lines, start=start):
             self[i] = line
 
@@ -103,11 +105,22 @@ class OverviewSection:
         self.clear_lines()
         self.paste_lines(lines, start)
 
-    def save(self) -> None:
+    @property
+    def out_file_path(self) -> Path:
         p = self.src.skel_path
         if self.parent_name:
             p = p / self.parent_name
-        p.mkdir(parents=True, exist_ok=True)
-        p = p / f"{self.name}.py.txt"
-        with open(p, 'w', encoding='utf-8') as f:
+        return p / f"{self.name}.py.txt"
+
+    @cached_property
+    def previous_content(self) -> str:
+        try:
+            with open(self.out_file_path, 'r', encoding='utf-8') as f:
+                return f.read()
+        except FileNotFoundError:
+            return ''
+
+    def save(self) -> None:
+        self.out_file_path.parent.mkdir(parents=True, exist_ok=True)
+        with open(self.out_file_path, 'w', encoding='utf-8') as f:
             f.write(self.content)

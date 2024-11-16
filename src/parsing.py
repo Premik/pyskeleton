@@ -232,11 +232,13 @@ class PythonParser:
             #     if name.>self.parent_section.
             self.current_name = name
             self.pop_if_neded(self.current_range[1])
-
+            if not self.sections:
+                break
             self.find_tags()
 
             self.dispatch_handler()
-        self.pop()
+        if self.sections:
+            self.pop()
 
     def parse_debug(self) -> None:
 
