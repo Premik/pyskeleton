@@ -6,7 +6,7 @@ from pathlib import Path
 from typing import Callable, Iterator
 
 import jedi
-from jedi.api.classes import Name
+from jedi.api.classes import Name, BaseSignature
 
 from sources import FileMan, SrcFile, SrcFragment
 
@@ -159,6 +159,8 @@ class PythonParser:
                 'module-import': self.handle_import,
                 'class-import': self.handle_import,
                 'function-import': self.handle_import,
+                'function-@property': self.handle_property,
+                'function-@cached_property': self.handle_property,
                 'class': self.handle_class,
                 'function': self.handle_function,
                 '': self.handle_skip,
@@ -180,15 +182,22 @@ class PythonParser:
     def handle_import(self) -> None:
         cs = self.current_section
         cs.clear_lines(self.current_range[0], self.current_range[1])
-        pass
 
     def handle_function(self) -> None:
+        cn = self.current_name
+        if len(cn.get_signatures()) != 1:
+            raise ValueError(f"Expected one signature, but found {len(cn.get_signatures())} {cn} {self.current_range}.")
+        self.push_function(cn.name)
+        sig: BaseSignature = cn.get_signatures()[0]
+        cs = self.current_section
+        # cs.set_lines(["test"])
+
+    def handle_property(self) -> None:
         cn = self.current_name
         self.push_function(cn.name)
 
     def handle_class(self) -> None:
         self.push_class(self.current_name.name)
-        # self.pop()
 
     def handle_fail(self) -> None:
         raise NotImplementedError(f"Handler not implemented for {self.current_name}")
@@ -247,7 +256,7 @@ class PythonParser:
     def parse_src(self) -> None:
         self.push_module()
 
-        for name in self.script.get_names(all_scopes=True):
+        for name in self.script.get_names(all_scopes=True, definitions=True):
             # if self.parent_section:
             #     if name.>self.parent_section.
             self.current_name = name
@@ -294,7 +303,7 @@ class PythonParser:
             else:
                 tp = "-" * 40
 
-            formatted_line = f"{st+ '#':<82}{line+1:>3} {tp[:25]:<25}"
+            formatted_line = f"{st+ '#':<82} {tp[:25]:<25}"
             prev_line = self.module_section[line]
             if prev_line:
                 formatted_line = f"{prev_line} {tp[:25]:<25}"
