@@ -247,15 +247,16 @@ class PythonParser:
         self.push_module(self.src.base_name)
 
         for name in self.script.get_names(all_scopes=True, definitions=True):
+
             # if self.parent_section:
             #     if name.>self.parent_section.
             if 'git' in name.get_line_code():
                 print("")
             self.current_name = name
-            self.pop_if_neded(self.current_range[1])
+            self.find_tags()
+            self.pop_if_neded(self.current_range[0])
             if not self.sections:
                 break
-            self.find_tags()
 
             self.dispatch_handler()
         if self.sections:
