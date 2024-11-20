@@ -87,6 +87,9 @@ class PythonParser:
         if cs.type in ["module", "class", "debug"]:
             cs.remove_blank_lines()
             cs.save()
+            if not "debug" in cs.name:
+                cs.append_to_summary(f"{self.src.module_path} {self.current_range_str}\n")
+
             return cs
         parent_cs.paste_lines(cs.out_lines(), cs.frag.start)
         return cs
@@ -191,6 +194,10 @@ class PythonParser:
         end_line, _ = self.current_name.get_definition_end_position()
         # Convert lines to start from 0
         return (start_line - self.extra_lines_before_current - 1, end_line - 1)
+
+    @property
+    def current_range_str(self) -> str:
+        return f"({self.current_range[0]+1}-{self.current_range[1]+1})"
 
     @property
     def current_lines(self) -> list[str]:

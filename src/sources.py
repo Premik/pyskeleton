@@ -115,6 +115,11 @@ class SrcFile:
         return self.path.stem
 
     @cached_property
+    def module_path(self) -> str:
+        """Returns the Python module import path relative to project root."
+        return str(self.path.relative_to(self.file_man.proj_root_path))
+
+    @cached_property
     def packages(self) -> list[str]:
         rel_path = self.path.relative_to(self.file_man.proj_root_path)
         return list(rel_path.parent.parts)

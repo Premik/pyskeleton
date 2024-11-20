@@ -113,12 +113,23 @@ class OverviewSection:
         return p / f"{self.name}.py.txt"
 
     @cached_property
+    def summary_file_path(self) -> Path:
+        return self.src.file_man.skel_path / "summary.py.txt"
+
+    @cached_property
     def previous_content(self) -> str:
         try:
             with open(self.out_file_path, 'r', encoding='utf-8') as f:
                 return f.read()
         except FileNotFoundError:
             return ''
+
+    def append_to_summary(self, text: str) -> None:
+        with open(self.summary_file_path, 'a', encoding='utf-8') as f:
+            f.write(text)
+
+    def append_content_to_summary(self) -> None:
+        self.append_to_summary(self.content)
 
     def save(self) -> None:
         self.out_file_path.parent.mkdir(parents=True, exist_ok=True)
