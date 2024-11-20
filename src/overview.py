@@ -42,6 +42,9 @@ class OverviewSection:
     def remove_blank_lines(self) -> None:
         self.out_lines_raw = [line if line is not None and line.strip() != "" else None for line in self.out_lines_raw]
 
+    def remove_comments(self) -> None:
+        self.out_lines_raw = [re.sub(r'#.*', '', line) if line is not None else None for line in self.out_lines_raw]
+
     def type_from_name(self, name: str) -> str:
         if not name:
             return ""
@@ -83,7 +86,7 @@ class OverviewSection:
             return []
 
         cut_lines = self.out_lines_raw[start : end + 1]
-        self.clear_lines(start, end)
+        self.drop_lines(start, end)
         self.frag.exclude_range_indices(start, end)
         return cut_lines
 
@@ -91,7 +94,7 @@ class OverviewSection:
         for i, line in enumerate(lines, start=start):
             self[i] = line
 
-    def clear_lines(self, start: int = 0, end: int | None = None) -> None:
+    def drop_lines(self, start: int = 0, end: int | None = None, val: str = None) -> None:
         if end is None or start >= len(self.out_lines_raw):
             end = len(self.out_lines_raw) - 1
         if start < 0:
@@ -99,10 +102,10 @@ class OverviewSection:
 
         if end < start:
             return
-        self.out_lines_raw[start : end + 1] = [None] * (end - start + 1)
+        self.out_lines_raw[start : end + 1] = [val] * (end - start + 1)
 
     def set_lines(self, lines: list[str], start: int = 0) -> None:
-        self.clear_lines()
+        self.drop_lines()
         self.paste_lines(lines, start)
 
     @property

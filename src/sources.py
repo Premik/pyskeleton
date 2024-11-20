@@ -76,6 +76,12 @@ class SrcFragment:
             return -1
         return self.line_indexes[-1]
 
+    @property
+    def range_str(self) -> str:
+        if self.end - self.start == 0:
+            return f"({self.start+1})"
+        return f"({self.start+1}-{self.end+1})"
+
     @staticmethod
     def of_json(src: 'SrcFile', json_dict: dict[int, str]) -> "SrcFragment":
         line_indexes = []
@@ -116,7 +122,6 @@ class SrcFile:
 
     @cached_property
     def module_path(self) -> str:
-        """Returns the Python module import path relative to project root."
         return str(self.path.relative_to(self.file_man.proj_root_path))
 
     @cached_property

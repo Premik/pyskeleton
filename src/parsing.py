@@ -1,8 +1,10 @@
+from math import e
 import re
 import shutil
 from dataclasses import dataclass, field
 from functools import cached_property
 from pathlib import Path
+from turtle import st
 from typing import Callable, Iterator
 
 import jedi
@@ -84,13 +86,17 @@ class PythonParser:
         assert cs, "Nothing to pop"
         self.sections.pop()
         parent_cs = self.current_section
-        if cs.type in ["module", "class", "debug"]:
+        # if "debug" in cs.name:
+        #     cs.save()
+        #     return
+        if cs.type in ["module", "class"]:
+            cs.remove_comments()
             cs.remove_blank_lines()
             cs.save()
-            if not "debug" in cs.name:
-                cs.append_to_summary(f"{self.src.module_path} {self.current_range_str}\n")
-
+            cs.append_to_summary(f"\n\n# {self.src.module_path} {cs.frag.range_str}\n")
+            cs.append_content_to_summary()
             return cs
+
         parent_cs.paste_lines(cs.out_lines(), cs.frag.start)
         return cs
 
@@ -108,7 +114,7 @@ class PythonParser:
 
     def handle_import(self) -> None:
         cs = self.current_section
-        cs.clear_lines(self.current_range[0], self.current_range[1])
+        cs.drop_lines(self.current_range[0], self.current_range[1])
 
     def handle_function(self) -> None:
         cn = self.current_name
@@ -124,7 +130,7 @@ class PythonParser:
         sum = re.sub(f'{q}', '', sum)
         sum = re.sub(r'\s+', '', sum)
         # sum = re.sub(f'_+', '_', sum)
-        sum = re.sub(f'->\s*{q}None{q}', '', sum)
+        sum = re.sub(rf'->\s*{q}None{q}', '', sum)
         tags = ''.join(self.tags)
         if tags:
             tags += ' '
@@ -137,23 +143,25 @@ class PythonParser:
         cn = self.current_name
         code = cn.get_line_code()
         code = re.sub(r'\s+', '', code)
+        if 'git' in code:
+            print(code)
         cs.paste_lines([code], self.current_range[0])
         # cs.set_lines(["FOO"], cs.frag.start)
-        # cs.clear_lines(self.current_range[0], self.current_range[1])
+        # cs.drop_lines(self.current_range[0], self.current_range[1])
         # cs.remove_whitespaces()
 
     def handle_module_statement(self) -> None:
         cs = self.current_section
         assert cs == self.module_section
         # Drop for now
-        cs.clear_lines(self.current_range[0], self.current_range[1])
+        cs.drop_lines(self.current_range[0], self.current_range[1])
         # cn = self.current_name
         # code = cn.get_line_code()
         # code = re.sub(r'\s+', '', code)
         # code = "XX"
         # cs.paste_lines([code], self.current_range[0])
         # cs.set_lines(["FOO"], cs.frag.start)
-        # cs.clear_lines(self.current_range[0], self.current_range[1])
+        # cs.drop_lines(self.current_range[0], self.current_range[1])
         # cs.remove_whitespaces()
 
     def handle_property(self) -> None:
@@ -197,7 +205,11 @@ class PythonParser:
 
     @property
     def current_range_str(self) -> str:
-        return f"({self.current_range[0]+1}-{self.current_range[1]+1})"
+        start = self.current_range[0]
+        end = self.current_range[1]
+        if end - start == 0:
+            return f"({start+1})"
+        return f"({start+1}-{end+1})"
 
     @property
     def current_lines(self) -> list[str]:
@@ -237,6 +249,8 @@ class PythonParser:
         for name in self.script.get_names(all_scopes=True, definitions=True):
             # if self.parent_section:
             #     if name.>self.parent_section.
+            if 'git' in name.get_line_code():
+                print("")
             self.current_name = name
             self.pop_if_neded(self.current_range[1])
             if not self.sections:
@@ -250,12 +264,13 @@ class PythonParser:
     def parse_debug(self) -> None:
 
         self.push_new_section("module-debug")
-        self.module_section.clear_lines()
+        self.module_section.drop_lines(val="")
         for name in self.script.get_names(all_scopes=True):
             self.current_name = name
             self.find_tags()
             self.debug_output()
-        self.pop()
+        # self.pop()
+        self.current_section.save()
 
     def dispatch_handler(self) -> None:
 
@@ -292,7 +307,7 @@ class PythonParser:
             else:
                 tp = "-" * 40
 
-            formatted_line = f"{st+ '#':<82} {tp[:25]:<25}"
+            formatted_line = f"{st+ '#':<82} {line+1:<3}{tp[:25]:<25}"
             prev_line = self.module_section[line]
             if prev_line:
                 formatted_line = f"{prev_line} {tp[:25]:<25}"
