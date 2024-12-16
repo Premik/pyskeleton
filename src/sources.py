@@ -122,11 +122,11 @@ class SrcFile:
 
     @cached_property
     def module_path(self) -> str:
-        return str(self.path.relative_to(self.file_man.proj_root_path))
+        return str(self.path.relative_to(self.file_man.src_root))
 
     @cached_property
     def packages(self) -> list[str]:
-        rel_path = self.path.relative_to(self.file_man.proj_root_path)
+        rel_path = self.path.relative_to(self.file_man.src_root)
         return list(rel_path.parent.parts)
 
     @cached_property
@@ -237,6 +237,10 @@ class FileMan:
         with open(self.cache_path, 'w', encoding='utf-8') as f:
             json.dump(json_data, f, indent=2)
 
+    @cached_property
+    def summary_file_path(self) -> Path:
+        return self.skel_path / "summary.py.txt"
+
     def detect_changes(self) -> None:
         self.load()
 
@@ -251,15 +255,35 @@ class FileMan:
                 # Unknown -> has not been visited since load, means the file has been removed
                 src_file.state = ContentState.REMOVED
 
+    @cached_property
+    def src_root(self) -> Path:
+        if not self.src_paths:
+            return self.proj_root_path
+
+        # Convert paths to absolute and get parts
+        abs_paths = [p.absolute() for p in self.src_paths]
+        path_parts = [p.parts for p in abs_paths]
+
+        common = []
+        for parts in zip(*path_parts):  # Find common prefix among all paths
+            if len(set(parts)) != 1:
+                break
+            common.append(parts[0])
+
+        if not common:
+            return self.proj_root_path
+
+        return Path(*common)
+
     def source_files(self) -> Iterator[Path]:
         for src_path in self.src_paths:
-            for dirpath, _, filenames in os.walk(src_path):
-                dirpath = Path(dirpath)
+            for dir, _, filenames in os.walk(src_path):
+                dirpath = Path(dir)
                 for filename in filenames:
                     if not filename.endswith('.py'):
                         continue
                     filepath = dirpath / filename
-                    rel_path = filepath.relative_to(self.proj_root_path)
+                    rel_path = filepath.relative_to(self.src_root)
                     if self.gitignore.match_file(str(rel_path)):
                         continue
                     yield filepath

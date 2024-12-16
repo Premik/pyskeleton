@@ -117,7 +117,7 @@ class OverviewSection:
 
     @cached_property
     def summary_file_path(self) -> Path:
-        return self.src.file_man.skel_path / "summary.py.txt"
+        return self.src.file_man.summary_file_path
 
     @cached_property
     def previous_content(self) -> str:

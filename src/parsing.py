@@ -6,7 +6,7 @@ from functools import cached_property
 from pathlib import Path
 from turtle import st
 from typing import Callable, Iterator
-
+import traceback
 import jedi
 from jedi.api.classes import Name, BaseSignature
 
@@ -118,13 +118,20 @@ class PythonParser:
 
     def handle_function(self) -> None:
         cn = self.current_name
-        if len(cn.get_signatures()) != 1:
-            raise ValueError(f"Expected one signature, but found {len(cn.get_signatures())} {cn} {self.current_range}.")
+        # if len(cn.get_signatures()) != 1:
+        #     raise ValueError(f"Expected one signature, but found {len(cn.get_signatures())} {cn} {self.current_range}.")
         self.push_function(cn.name)
-        sig: BaseSignature = cn.get_signatures()[0]
+        # sig: BaseSignature = cn.get_signatures()[0]
         cs = self.current_section
 
-        sum = f"{cn.get_type_hint()}"
+        try:
+            sum = f"{cn.get_type_hint()}"
+        except Exception as e:
+            # Probaby bug in Jedi, workaround by only using basic desc without types
+            print(f"Exception: {str(e)}")
+            traceback.print_exc()
+            sum = cn.description
+
         sum = re.sub(r'self\s*,?', '', sum)
         q = "[\"']?"
         sum = re.sub(f'{q}', '', sum)
@@ -143,8 +150,8 @@ class PythonParser:
         cn = self.current_name
         code = cn.get_line_code()
         code = re.sub(r'\s+', '', code)
-        if 'git' in code:
-            print(code)
+        # if 'Ctx' in code:
+        #     print(code)
         cs.paste_lines([code], self.current_range[0])
         # cs.set_lines(["FOO"], cs.frag.start)
         # cs.drop_lines(self.current_range[0], self.current_range[1])
@@ -154,7 +161,7 @@ class PythonParser:
         cs = self.current_section
         assert cs == self.module_section
         # Drop for now
-        cs.drop_lines(self.current_range[0], self.current_range[1])
+        # cs.drop_lines(self.current_range[0], self.current_range[1])
         # cn = self.current_name
         # code = cn.get_line_code()
         # code = re.sub(r'\s+', '', code)
@@ -250,17 +257,19 @@ class PythonParser:
 
             # if self.parent_section:
             #     if name.>self.parent_section.
-            if 'git' in name.get_line_code():
-                print("")
+
             self.current_name = name
             self.find_tags()
+            # if 'class Ctx' in name.get_line_code():
+            #     pass
+            # if self.current_range[0] > 273:
+            #     print("")
             self.pop_if_neded(self.current_range[0])
             if not self.sections:
                 break
 
             self.dispatch_handler()
-        if self.sections:
-            self.pop()
+        self.pop_if_neded(len(self.src.lines))  # After file end, to pop all section
 
     def parse_debug(self) -> None:
 
@@ -341,8 +350,10 @@ class ProjectModel:
 
 
 if __name__ == "__main__":
-    root = Path("/wrk/dev/Skeleton")
-    trg = Path("/tmp/work/skel")
+    # root = Path("/wrk/dev/Skeleton")
+    root = Path("/wrk/dev/chatter")
+
+    trg = Path("/tmp/skels")
     if trg.exists() and trg.is_dir():
         shutil.rmtree(trg)
     trg.mkdir(exist_ok=True)
