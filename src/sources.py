@@ -9,6 +9,7 @@ from pathlib import Path
 from typing import Any, Generator, Iterator, Optional
 
 from pathspec import PathSpec
+import pathspec
 
 
 def hash(s: str, digest=9) -> str:
@@ -214,12 +215,23 @@ class FileMan:
 
     @cached_property
     def gitignore(self) -> PathSpec:
-        gitignore_path = self.proj_root_path / '.gitignore'
-        if not gitignore_path.exists():
-            return PathSpec.from_lines('gitwildmatch', [])
+        patterns = []
+        # Collect patterns from all source paths
+        for src_path in self.src_paths:
+            gitignore_path = src_path / '.gitignore'
+            if gitignore_path.exists():
+                with open(gitignore_path) as f:
+                    patterns.extend(f.readlines())
 
-        with open(gitignore_path) as f:
-            return PathSpec.from_lines('gitwildmatch', f.readlines())
+        # Also check project root if different from source paths
+        if self.proj_root_path not in self.src_paths:
+            gitignore_path = self.proj_root_path / '.gitignore'
+            if gitignore_path.exists():
+                with open(gitignore_path) as f:
+                    patterns.extend(f.readlines())
+
+        # Create a single PathSpec from all collected patterns
+        return PathSpec.from_lines('gitwildmatch', patterns)
 
     def clear(self) -> None:
         self.src_files.clear()

@@ -195,7 +195,7 @@ class PythonParser:
         s = self.current_name
         cr = self.current_range
 
-        print(f"Skipping {cr[0]:>3}{cr[1]:>3} {s.name[:10]:>10}:{s.type:12} {s}")
+        # print(f"Skipping {cr[0]:>3}{cr[1]:>3} {s.name[:10]:>10}:{s.type:12} {s}")
 
     @cached_property
     def script(self) -> jedi.Script:
@@ -351,7 +351,7 @@ class ProjectModel:
 
 if __name__ == "__main__":
     # root = Path("/wrk/dev/Skeleton")
-    root = Path("/wrk/dev/chatter")
+    root = Path("/wrk/ai/proj/text/unsloth/")
 
     trg = Path("/tmp/skels")
     if trg.exists() and trg.is_dir():
