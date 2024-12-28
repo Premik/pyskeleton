@@ -6,6 +6,7 @@ from dataclasses import dataclass, field
 from enum import Enum, auto
 from functools import cached_property
 from pathlib import Path
+import re
 from typing import Any, Generator, Iterator, Optional
 
 from pathspec import PathSpec
@@ -199,6 +200,8 @@ class FileMan:
     src_files: dict[Path, SrcFile] = field(default_factory=dict)
     skel_path: Path = field(init=False)
     cache_path: Optional[Path] = None
+    includes: list[str] = field(default_factory=lambda: [".*"])
+    excludes: list[str] = field(default_factory=list)
 
     def __post_init__(self) -> None:
         if not self.proj_root_path.is_dir() or not self.proj_root_path.exists():
@@ -287,18 +290,49 @@ class FileMan:
 
         return Path(*common)
 
+    @cached_property
+    def includes_rx(self) -> list[re.Pattern]:
+        return [re.compile(p) for p in self.includes]
+
+    @cached_property
+    def excludes_rx(self) -> list[re.Pattern]:
+        return [re.compile(p) for p in self.excludes]
+
+    def rx_list_match(self, text: str, rx_list: list[re.Pattern]) -> bool:
+        return any(rx.search(text) for rx in rx_list)
+
+    def includes_match(self, text: str) -> bool:
+        return self.rx_list_match(text, self.includes_rx)
+
+    def excludes_match(self, text: str) -> bool:
+        return self.rx_list_match(text, self.excludes_rx)
+
+    def fn_match(self, filename: str) -> bool:
+        # Early returns for non-Python files and gitignore matches
+        if not filename.endswith('.py'):
+            return False
+
+        rel_path = Path(filename).relative_to(self.src_root)
+        if self.gitignore.match_file(str(rel_path)):
+            return False
+
+        # Check include/exclude patterns
+        if not self.includes_match(filename):
+            return False
+
+        if self.excludes_match(filename):
+            return False
+
+        return True
+
     def source_files(self) -> Iterator[Path]:
         for src_path in self.src_paths:
             for dir, _, filenames in os.walk(src_path):
                 dirpath = Path(dir)
                 for filename in filenames:
-                    if not filename.endswith('.py'):
-                        continue
                     filepath = dirpath / filename
-                    rel_path = filepath.relative_to(self.src_root)
-                    if self.gitignore.match_file(str(rel_path)):
-                        continue
-                    yield filepath
+                    if self.fn_match(str(filepath)):
+                        yield filepath
 
 
 if __name__ == "__main__":

@@ -336,7 +336,11 @@ class ProjectModel:
 
     def parse_all(self) -> None:
         self.file_man.detect_changes()
-        for src in self.file_man.src_files.values():
+        vals = self.file_man.src_files.values()
+        if not vals:
+            raise RuntimeError(f"No src file matched in {self.file_man.src_paths}")
+        for src in vals:
+            print(src)
             # if "1" not in str(src.path):
             #     continue
             parser = PythonParser(src)
