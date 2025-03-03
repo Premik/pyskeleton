@@ -124,11 +124,12 @@ class SrcFile:
 
     @cached_property
     def module_path(self) -> str:
-        return str(self.path.relative_to(self.file_man.src_root))
+        rel_path = self.file_man.safe_relative_path(self.path)
+        return str(rel_path)
 
     @cached_property
     def packages(self) -> list[str]:
-        rel_path = self.path.relative_to(self.file_man.src_root)
+        rel_path = self.file_man.safe_relative_path(self.path)
         return list(rel_path.parent.parts)
 
     @cached_property
@@ -307,14 +308,32 @@ class FileMan:
     def excludes_match(self, text: str) -> bool:
         return self.rx_list_match(text, self.excludes_rx)
 
+    def safe_relative_path(self, path: Path | str) -> Path:
+        """
+        Safely get a path relative to src_root, handling cases where the path is not within src_root.
+        If the path is not within src_root, returns the path as is.
+        """
+        path = Path(path) if isinstance(path, str) else path
+        try:
+            return path.relative_to(self.src_root)
+        except ValueError:
+            # Path is not within src_root, return the path as is
+            # This handles relative imports and files outside the source root
+            return path
+
     def fn_match(self, filename: str) -> bool:
         # Early returns for non-Python files and gitignore matches
         if not filename.endswith('.py'):
             return False
 
-        rel_path = Path(filename).relative_to(self.src_root)
-        if self.gitignore.match_file(str(rel_path)):
-            return False
+        # Get relative path safely
+        rel_path = self.safe_relative_path(filename)
+
+        # Only check gitignore if the path is actually relative
+        # (i.e., it was successfully made relative to src_root)
+        if str(rel_path) != filename:
+            if self.gitignore.match_file(str(rel_path)):
+                return False
 
         # Check include/exclude patterns
         if not self.includes_match(filename):

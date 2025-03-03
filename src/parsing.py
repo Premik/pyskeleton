@@ -313,7 +313,9 @@ class PythonParser:
         for line_loc, st in enumerate(self.current_lines):
             line = self.current_range[0] + line_loc
             if line_loc == 0:
-                tp = f"{s.name[:10]}:{s.type}{''.join([f"-{t}" for t in self.tags])}"
+                # Create tag string separately to avoid nested f-string issues
+                tag_str = ''.join([f"-{t}" for t in self.tags])
+                tp = f"{s.name[:10]}:{s.type}{tag_str}"
             else:
                 tp = "-" * 40
 
