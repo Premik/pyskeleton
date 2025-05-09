@@ -160,6 +160,10 @@ class PythonParser:
     def handle_module_statement(self) -> None:
         cs = self.current_section
         assert cs == self.module_section
+        cn = self.current_name
+        # code = cn.get_line_code()
+        # if "TYPE_CHECKING" in code or code.strip() == "pass":
+        #     cs.drop_lines(self.current_range[0], self.current_range[1])
         # Drop for now
         # cs.drop_lines(self.current_range[0], self.current_range[1])
         # cn = self.current_name
@@ -264,6 +268,10 @@ class PythonParser:
             #     pass
             # if self.current_range[0] > 273:
             #     print("")
+            line_code = name.get_line_code()
+            if "TYPE_CHECKING" in line_code or line_code.strip() == "pass":
+                continue
+
             self.pop_if_neded(self.current_range[0])
             if not self.sections:
                 break
@@ -298,6 +306,11 @@ class PythonParser:
         dispatch_keys = list(dict.fromkeys(dispatch_keys))
         # Try dispatch keys from most specific to least
         dispatch_keys.sort(key=len, reverse=True)
+
+        line_code = self.current_name.get_line_code()
+        # if "TYPE_CHECKING" in line_code or line_code.strip() == "pass":
+        #     self.current_section.drop_lines(self.current_range[0], self.current_range[1])
+        #     return
 
         for key in dispatch_keys:
             if key in self.dispatch_methods:
@@ -369,5 +382,6 @@ if __name__ == "__main__":
         sk_path.symlink_to(trg, target_is_directory=True)
 
     pm = ProjectModel(root)
+    pm.file_man.includes = ["model_art"]
     pm.parse_all()
     # pm.file_man.detect_changes()
