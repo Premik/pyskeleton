@@ -11,7 +11,7 @@ import jedi
 from jedi.api.classes import Name, BaseSignature
 
 from sources import FileMan, SrcFile, SrcFragment
-from overview import OverviewSection
+from overview import OverviewSection, trim_string, trim_collection
 
 
 @dataclass
@@ -23,6 +23,8 @@ class PythonParser:
     sections: list[OverviewSection] = field(default_factory=list)
     decorator_re = re.compile(r"@(?P<name>\w+)")
     dispatch_methods: dict[str, Callable] = field(default_factory=dict, repr=False)
+    max_string_length: int = 200
+    max_items: int = 4
 
     def __post_init__(self) -> None:
         self.dispatch_methods.update(
@@ -86,11 +88,14 @@ class PythonParser:
         assert cs, "Nothing to pop"
         self.sections.pop()
         parent_cs = self.current_section
-        # if "debug" in cs.name:
-        #     cs.save()
-        #     return
+        if "Gemma3CausalLMOutputWithPast" in str(cs):
+            pass
+
         if cs.type in ["module", "class"]:
             cs.remove_comments()
+            cs.remove_single_line_docstrings()
+            cs.remove_multi_line_docstrings('"""')
+            cs.remove_multi_line_docstrings("'''")
             cs.remove_blank_lines()
             cs.save()
             cs.append_to_summary(f"\n\n# {self.src.module_path} {cs.frag.range_str}\n")
@@ -118,10 +123,7 @@ class PythonParser:
 
     def handle_function(self) -> None:
         cn = self.current_name
-        # if len(cn.get_signatures()) != 1:
-        #     raise ValueError(f"Expected one signature, but found {len(cn.get_signatures())} {cn} {self.current_range}.")
         self.push_function(cn.name)
-        # sig: BaseSignature = cn.get_signatures()[0]
         cs = self.current_section
 
         try:
@@ -129,51 +131,34 @@ class PythonParser:
         except Exception as e:
             # Probaby bug in Jedi, workaround by only using basic desc without types
             print(f"Exception: {str(e)}")
-            traceback.print_exc()
+            # traceback.print_exc()
             sum = cn.description
 
         sum = re.sub(r'self\s*,?', '', sum)
         q = "[\"']?"
         sum = re.sub(f'{q}', '', sum)
         sum = re.sub(r'\s+', '', sum)
-        # sum = re.sub(f'_+', '_', sum)
         sum = re.sub(rf'->\s*{q}None{q}', '', sum)
         tags = ''.join(self.tags)
         if tags:
             tags += ' '
         sum = f"{tags}{sum}"
         cs.set_lines([sum])
-        # cs.remove_whitespaces()
 
     def handle_class_statement(self) -> None:
         cs = self.current_section
         cn = self.current_name
         code = cn.get_line_code()
         code = re.sub(r'\s+', '', code)
-        # if 'Ctx' in code:
-        #     print(code)
+        # Apply trimming to possibly long values in the code
+        code = trim_string(code, self.max_string_length)
         cs.paste_lines([code], self.current_range[0])
-        # cs.set_lines(["FOO"], cs.frag.start)
-        # cs.drop_lines(self.current_range[0], self.current_range[1])
-        # cs.remove_whitespaces()
+        cs.paste_lines([code], self.current_range[0])
 
     def handle_module_statement(self) -> None:
         cs = self.current_section
         assert cs == self.module_section
         cn = self.current_name
-        # code = cn.get_line_code()
-        # if "TYPE_CHECKING" in code or code.strip() == "pass":
-        #     cs.drop_lines(self.current_range[0], self.current_range[1])
-        # Drop for now
-        # cs.drop_lines(self.current_range[0], self.current_range[1])
-        # cn = self.current_name
-        # code = cn.get_line_code()
-        # code = re.sub(r'\s+', '', code)
-        # code = "XX"
-        # cs.paste_lines([code], self.current_range[0])
-        # cs.set_lines(["FOO"], cs.frag.start)
-        # cs.drop_lines(self.current_range[0], self.current_range[1])
-        # cs.remove_whitespaces()
 
     def handle_property(self) -> None:
         cn = self.current_name
@@ -198,8 +183,6 @@ class PythonParser:
     def handle_skip(self) -> None:
         s = self.current_name
         cr = self.current_range
-
-        # print(f"Skipping {cr[0]:>3}{cr[1]:>3} {s.name[:10]:>10}:{s.type:12} {s}")
 
     @cached_property
     def script(self) -> jedi.Script:
@@ -240,7 +223,7 @@ class PythonParser:
         self.tags.clear()
         if "import" in self.current_line:
             self.tags.append("import")
-        # prev_lines = self.current_name.get_line_code(10, -1)
+
         self.extra_lines_before_current = 0
         for pl in self.get_prev_lines():
             # Walk back through the lines to find any decorators.
@@ -258,16 +241,8 @@ class PythonParser:
         self.push_module(self.src.base_name)
 
         for name in self.script.get_names(all_scopes=True, definitions=True):
-
-            # if self.parent_section:
-            #     if name.>self.parent_section.
-
             self.current_name = name
             self.find_tags()
-            # if 'class Ctx' in name.get_line_code():
-            #     pass
-            # if self.current_range[0] > 273:
-            #     print("")
             line_code = name.get_line_code()
             if "TYPE_CHECKING" in line_code or line_code.strip() == "pass":
                 continue
@@ -280,19 +255,15 @@ class PythonParser:
         self.pop_if_neded(len(self.src.lines))  # After file end, to pop all section
 
     def parse_debug(self) -> None:
-
         self.push_new_section("module-debug")
         self.module_section.drop_lines(val="")
         for name in self.script.get_names(all_scopes=True):
             self.current_name = name
             self.find_tags()
             self.debug_output()
-        # self.pop()
         self.current_section.save()
 
     def dispatch_handler(self) -> None:
-
-        # parent_type = self.current_section.parent_type
         parent_type = self.current_section.type
         if parent_type:
             parent_type += "."
@@ -307,11 +278,6 @@ class PythonParser:
         # Try dispatch keys from most specific to least
         dispatch_keys.sort(key=len, reverse=True)
 
-        line_code = self.current_name.get_line_code()
-        # if "TYPE_CHECKING" in line_code or line_code.strip() == "pass":
-        #     self.current_section.drop_lines(self.current_range[0], self.current_range[1])
-        #     return
-
         for key in dispatch_keys:
             if key in self.dispatch_methods:
                 self.dispatch_methods[key]()
@@ -321,7 +287,6 @@ class PythonParser:
     def debug_output(self) -> None:
         s = self.current_name
         ls = self.current_lines
-        # print(f"{s.line:>3} {s.type[:10]:<10}|{s.name[:20]:<20}|{s.description[:30]:<30} ({len(ls)}){ls[:3]}")
 
         for line_loc, st in enumerate(self.current_lines):
             line = self.current_range[0] + line_loc
@@ -356,8 +321,6 @@ class ProjectModel:
             raise RuntimeError(f"No src file matched in {self.file_man.src_paths}")
         for src in vals:
             print(src)
-            # if "1" not in str(src.path):
-            #     continue
             parser = PythonParser(src)
             parser.script
             parser.parse_src()
@@ -365,12 +328,10 @@ class ProjectModel:
             parser = PythonParser(src)
             parser.script
             parser.parse_debug()
-            # break
 
 
 if __name__ == "__main__":
-    # root = Path("/wrk/dev/Skeleton")
-    root = Path("/wrk/ai/proj/text/unsloth/")
+    root = Path("/home/premik/.conda/envs/unsloth/lib/python3.12/site-packages/transformers/models/gemma3")
 
     trg = Path("/tmp/skels")
     if trg.exists() and trg.is_dir():
@@ -382,6 +343,5 @@ if __name__ == "__main__":
         sk_path.symlink_to(trg, target_is_directory=True)
 
     pm = ProjectModel(root)
-    pm.file_man.includes = ["model_art"]
+    pm.file_man.includes = ["modeling_gemma3"]
     pm.parse_all()
-    # pm.file_man.detect_changes()

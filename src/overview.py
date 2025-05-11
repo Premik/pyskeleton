@@ -7,6 +7,33 @@ from typing import Iterable, Iterator
 from sources import SrcFragment, SrcFile
 
 
+def trim_string(value: str, max_length: int = 200) -> str:
+    """Trims a string from the middle if it exceeds the max length."""
+    if len(value) <= max_length * 1.2:
+        return value
+    prefix_length = int(max_length * 0.7)  # 70% prefix
+    suffix_length = max_length - prefix_length - 3  # Account for '…'
+    return f"{value[:prefix_length]}…{value[-suffix_length:]}"
+
+
+def trim_collection(value: dict | list | set, max_items: int = 4) -> str:
+    """Trims collections like dicts, lists, or sets to max_items."""
+    if len(value) <= max_items:
+        return str(value)  # Return unmodified if within limit
+
+    if isinstance(value, dict):
+        header = list(value.items())[: max_items // 2]
+        footer = list(value.items())[-max_items // 2 :]
+        return f"{{{', '.join(map(str, header))}, …, {', '.join(map(str, footer))}}}"
+
+    if isinstance(value, (list, set)):
+        header = list(value)[: max_items // 2]
+        footer = list(value)[-max_items // 2 :]
+        return f"[{', '.join(map(str, header))}, …, {', '.join(map(str, footer))}]"
+
+    return str(value)
+
+
 @dataclass
 class OverviewSection:
     frag: SrcFragment = field(repr=False)
@@ -44,6 +71,25 @@ class OverviewSection:
 
     def remove_comments(self) -> None:
         self.out_lines_raw = [re.sub(r'#.*', '', line) if line is not None else None for line in self.out_lines_raw]
+
+    def remove_single_line_docstrings(self) -> None:
+        pattern = r'(\'\'\'.*?\'\'\')|(\"\"\".*?\"\"\")'
+        self.out_lines_raw = [re.sub(pattern, '', line) if line is not None else None for line in self.out_lines_raw]
+
+    def remove_multi_line_docstrings(self, sepa='"""') -> None:
+        in_docstring = False
+
+        for i, line in enumerate(self.out_lines_raw):
+            if line is None:
+                continue
+
+            # if line.find("'''") > -1 or line.find('"""') > -1:
+            if line.find(sepa) > -1:
+                in_docstring = not in_docstring
+                if not in_docstring:
+                    self.out_lines_raw[i] = None
+            if in_docstring:
+                self.out_lines_raw[i] = None
 
     def type_from_name(self, name: str) -> str:
         if not name:
