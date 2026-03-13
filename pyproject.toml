@@ -1,6 +1,18 @@
 [project]
-name = "procman"
+name = "pyskeleton"
 version = "1.0.0"
+dependencies = [
+    "jedi"
+]
+
+[project.optional-dependencies]
+dev = [
+    "pytest",
+    "black",
+    "isort",
+    "ruff",
+    "mypy"
+]
 
 
 [tool.pytest.ini_options]

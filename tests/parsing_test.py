@@ -12,6 +12,16 @@ from mock_data import mock, mock_py_content_lines_str, MockData, mock_py_content
 from parsing import OverviewSection, PythonParser
 
 
+@pytest.fixture
+def t1_path() -> Path:
+    return Path(__file__).parent / "T1.py.txt"
+
+
+@pytest.fixture
+def t1_src(t1_path: Path) -> SrcFile:
+    return SrcFile(t1_path, FileMan(t1_path.parent))
+
+
 class TestSection:
 
     @cached_property
@@ -37,7 +47,7 @@ class TestSection:
 
     def test_parser1(self) -> None:
         p = self.pp1
-        p.push_module()
+        p.push_module(p.src.base_name)
         cs = p.current_section
         lines = len(mock_py_content_lines)
         assert p.current_range == (0, lines - 1)
@@ -62,6 +72,12 @@ class TestSection:
 
         assert len(list(cs.out_lines())) == lines - 2
         # assert p.
+
+    def test_parse_t1(self, t1_src: SrcFile) -> None:
+        parser = PythonParser(t1_src)
+        parser.parse_src()
+        assert len(parser.sections) == 1
+        assert parser.module_section.name == f"module-{t1_src.base_name}"
 
 
 if __name__ == "__main__":

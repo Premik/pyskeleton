@@ -1,0 +1,36 @@
+class OuterClass:
+    outer_var = "Outer Variable"
+
+    def __init__(self):
+        self.instance_var = "Instance Variable"
+
+    class InnerClass:
+        def inner_method(self):
+            # Can access outer class attributes
+            print(OuterClass.outer_var)
+
+    def create_local_class(self):
+        local_var = "Local Variable"
+
+        class LocalClass:
+            def local_method(self):
+                # Can access local variables from enclosing scope
+                print(local_var)
+                # Can access outer class instance
+                print(self.instance_var)  # 'self' refers to OuterClass instance
+
+        return LocalClass()
+
+
+def func1(a, b, c):
+    pass
+
+
+def func2(a, b: int, c) -> int:
+    return 0
+
+
+# Usage
+outer = OuterClass()
+inner = OuterClass.InnerClass()
+local = outer.create_local_class()

@@ -88,8 +88,6 @@ class PythonParser:
         assert cs, "Nothing to pop"
         self.sections.pop()
         parent_cs = self.current_section
-        if "Gemma3CausalLMOutputWithPast" in str(cs):
-            pass
 
         if cs.type in ["module", "class"]:
             cs.remove_comments()
@@ -152,7 +150,6 @@ class PythonParser:
         code = re.sub(r'\s+', '', code)
         # Apply trimming to possibly long values in the code
         code = trim_string(code, self.max_string_length)
-        cs.paste_lines([code], self.current_range[0])
         cs.paste_lines([code], self.current_range[0])
 
     def handle_module_statement(self) -> None:
@@ -234,7 +231,7 @@ class PythonParser:
             self.extra_lines_before_current += 1
 
     def pop_if_neded(self, line_end: int) -> None:
-        while self.sections and line_end > self.current_section.frag.end:
+        while len(self.sections) > 1 and line_end > self.current_section.frag.end:
             self.pop()
 
     def parse_src(self) -> None:
