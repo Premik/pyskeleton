@@ -300,13 +300,17 @@ class FileMan:
         return [re.compile(p) for p in self.excludes]
 
     def rx_list_match(self, text: str, rx_list: list[re.Pattern]) -> bool:
-        return any(rx.search(text) for rx in rx_list)
+        return any(rx.fullmatch(text) for rx in rx_list)
 
     def includes_match(self, text: str) -> bool:
         return self.rx_list_match(text, self.includes_rx)
 
     def excludes_match(self, text: str) -> bool:
         return self.rx_list_match(text, self.excludes_rx)
+
+    @staticmethod
+    def make_substring_match(pattern: str) -> str:
+        return f".*{pattern}.*"
 
     def safe_relative_path(self, path: Path | str) -> Path:
         """
@@ -336,10 +340,12 @@ class FileMan:
                 return False
 
         # Check include/exclude patterns
-        if not self.includes_match(filename):
+        # Use relative path for matching to allow cleaner patterns
+        match_target = str(rel_path)
+        if not self.includes_match(match_target):
             return False
 
-        if self.excludes_match(filename):
+        if self.excludes_match(match_target):
             return False
 
         return True

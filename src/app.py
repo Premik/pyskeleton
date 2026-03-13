@@ -2,19 +2,32 @@ import os
 import sys
 import shutil
 import argparse
+import hashlib
+import json
 from pathlib import Path
 from parsing import ProjectModel
+from sources import FileMan
 
 
 def parse_args() -> argparse.Namespace:
     parser = argparse.ArgumentParser(description='Process project files.')
     parser.add_argument('dirs', nargs='*', default=[os.getcwd()], help='Directories to process (default: current directory)')
-    parser.add_argument('-i', '--include', nargs='+', default=['.*'], help='List of include patterns (default: .*)')
+    parser.add_argument('-i', '--include', nargs='+', default=[], help='List of include patterns (substring match)')
+    parser.add_argument('-I', '--include-exact', nargs='+', default=[], help='List of include patterns (exact match)')
     parser.add_argument('-e', '--exclude', nargs='+', default=[], help='List of exclude patterns')
     parser.add_argument('-o', '--output', help='Output file name or path (default: same as summary file)')
 
     args = parser.parse_args()
     return args
+
+
+def get_args_hash(args: argparse.Namespace) -> str:
+    """Create a hash from the arguments."""
+    args_dict = vars(args)
+    # Create a sorted string representation of the dictionary
+    # to handle cases where arguments are not always in the same order.
+    sorted_args_str = json.dumps(args_dict, sort_keys=True)
+    return hashlib.sha256(sorted_args_str.encode('utf-8')).hexdigest()
 
 
 def get_output_path(src_path: Path, output_spec: str | None) -> Path:
@@ -60,14 +73,26 @@ def debug() -> None:
 def main() -> None:
     args = parse_args()
 
-    trg = Path("/tmp/skels")
+    args_hash = get_args_hash(args)
+    trg = Path("/tmp/skels") / args_hash
+
     if trg.exists() and trg.is_dir():
         shutil.rmtree(trg)
-    trg.mkdir(exist_ok=True)
+    trg.mkdir(parents=True, exist_ok=True)
 
     pm = ProjectModel(proj_root_path=trg)
     pm.file_man.src_paths = [Path(d) for d in args.dirs]
-    pm.file_man.includes = args.include
+
+    includes = []
+    if args.include:
+        includes.extend(FileMan.make_substring_match(p) for p in args.include)
+    if args.include_exact:
+        includes.extend(args.include_exact)
+
+    if not includes:
+        includes = ['.*']
+
+    pm.file_man.includes = includes
     pm.file_man.excludes = args.exclude
     # debug()
 
