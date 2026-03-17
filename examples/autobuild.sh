@@ -1,0 +1,10 @@
+ #! /bin/bash                                                                                                                                                                                                                                            
+function block_for_change                                                                                                                                                                                                                               
+{                                                                                                                                                                                                                                                       
+  inotifywait -r  -e modify,move,create,delete .                                                                                                                                                                                                        
+}                                                                                                                                                                                                                                                       
+                                                                                                                                                                                                                                                        
+while block_for_change; do                                                                                                                                                                                                                              
+  echo CHANGE                                                                                                                                                                                                                                               
+  TBD
+  done              
