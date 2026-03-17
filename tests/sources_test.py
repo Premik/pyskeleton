@@ -1,14 +1,11 @@
 # test_sources.py
 import json
 import sys
-import textwrap
-from functools import cached_property
-from pathlib import Path
 
 import pytest
 
-from sources import ContentState, FileMan, SrcFile, SrcFragment
-from mock_data import mock, mock_py_content, MockData
+from mock_data import MockData, mock, mock_py_content
+from sources import ContentState, SrcFile
 
 
 class TestSrcFile:

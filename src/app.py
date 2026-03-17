@@ -1,10 +1,10 @@
-import os
-import sys
-import shutil
 import argparse
 import hashlib
 import json
+import os
+import shutil
 from pathlib import Path
+
 from parsing import ProjectModel
 from sources import FileMan
 
@@ -12,9 +12,21 @@ from sources import FileMan
 def parse_args() -> argparse.Namespace:
     parser = argparse.ArgumentParser(description='Process project files.')
     parser.add_argument('dirs', nargs='*', default=[os.getcwd()], help='Directories to process (default: current directory)')
-    parser.add_argument('-i', '--include', nargs='+', default=[], help='List of include patterns (substring match)')
-    parser.add_argument('-I', '--include-exact', nargs='+', default=[], help='List of include patterns (exact match)')
-    parser.add_argument('-e', '--exclude', nargs='+', default=[], help='List of exclude patterns')
+    parser.add_argument(
+        '-i',
+        '--include',
+        nargs='+',
+        default=[],
+        help="Include files if their path contains any of the given strings (substring match).",
+    )
+    parser.add_argument(
+        '-I',
+        '--include-exact',
+        nargs='+',
+        default=[],
+        help="Include files if their full path matches one of the given regular expressions. This performs a full regexp match, as opposed to the simple substring match of '--include'.",
+    )
+    parser.add_argument('-e', '--exclude', nargs='+', default=[], help="Exclude files if their full path matches one of the given regular expressions.")
     parser.add_argument('-o', '--output', help='Output file name or path (default: same as summary file)')
 
     args = parser.parse_args()

@@ -2,15 +2,14 @@ import base64
 import hashlib
 import json
 import os
+import re
 from dataclasses import dataclass, field
 from enum import Enum, auto
 from functools import cached_property
 from pathlib import Path
-import re
 from typing import Any, Generator, Iterator, Optional
 
 from pathspec import PathSpec
-import pathspec
 
 
 def hash(s: str, digest=9) -> str:

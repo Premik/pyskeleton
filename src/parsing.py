@@ -1,17 +1,15 @@
-from math import e
 import re
 import shutil
 from dataclasses import dataclass, field
 from functools import cached_property
 from pathlib import Path
-from turtle import st
 from typing import Callable, Iterator
-import traceback
-import jedi
-from jedi.api.classes import Name, BaseSignature
 
+import jedi
+from jedi.api.classes import Name
+
+from overview import OverviewSection, trim_string
 from sources import FileMan, SrcFile, SrcFragment
-from overview import OverviewSection, trim_string, trim_collection
 
 
 @dataclass

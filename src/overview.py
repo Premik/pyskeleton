@@ -1,10 +1,10 @@
-from functools import cached_property
-from pathlib import Path
 import re
 from dataclasses import dataclass, field
+from functools import cached_property
+from pathlib import Path
 from typing import Iterable, Iterator
 
-from sources import SrcFragment, SrcFile
+from sources import SrcFile, SrcFragment
 
 
 def trim_string(value: str, max_length: int = 200) -> str:

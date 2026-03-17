@@ -1,5 +1,4 @@
 # test_sources.py
-import json
 import sys
 import textwrap
 from functools import cached_property
@@ -7,9 +6,9 @@ from pathlib import Path
 
 import pytest
 
-from sources import ContentState, FileMan, SrcFile, SrcFragment
-from mock_data import mock, mock_py_content_lines_str, MockData, mock_py_content_lines
+from mock_data import mock, mock_py_content_lines
 from parsing import OverviewSection, PythonParser
+from sources import FileMan, SrcFile
 
 
 @pytest.fixture

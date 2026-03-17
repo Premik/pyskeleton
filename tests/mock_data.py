@@ -1,15 +1,9 @@
 # test_sources.py
-import json
-import random
-import string
-import sys
 import textwrap
 from functools import cached_property
 from pathlib import Path
 
-import pytest
-
-from sources import ContentState, FileMan, SrcFile, SrcFragment
+from sources import FileMan, SrcFile, SrcFragment
 
 mock_py_content = textwrap.dedent(
     """\
