@@ -1,6 +1,13 @@
 [project]
 name = "pyskeleton"
 version = "1.0.0"
+
+[project.urls]
+Homepage = "https://github.com/Premik/AnkiVocb/pyskeleton"
+Repository = "https://github.com/Premik/AnkiVocb/pyskeleton"
+Issues = "https://github.com/Premik/AnkiVocb/pyskeleton/issues"
+
+
 dependencies = [
     "jedi",
     "pathspec",
