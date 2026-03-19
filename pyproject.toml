@@ -1,5 +1,5 @@
 [project]
-name = "pyskeleton"
+name = "skeletonpy"
 version = "1.0.0"
 readme = "README.md"
 
@@ -9,13 +9,13 @@ dependencies = [
 ]
 
 [project.urls]
-Homepage = "https://github.com/Premik/pyskeleton"
-Repository = "https://github.com/Premik/pyskeleton"
-Issues = "https://github.com/Premik/pyskeleton/issues"
+Homepage = "https://github.com/Premik/skeletonpy"
+Repository = "https://github.com/Premik/skeletonpy"
+Issues = "https://github.com/Premik/skeletonpy/issues"
 
 
 [project.scripts]
-pyskel = "app:main"
+skeletonpy = "app:main"
 
 [project.optional-dependencies]
 dev = [

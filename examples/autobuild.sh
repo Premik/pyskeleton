@@ -6,5 +6,5 @@ function block_for_change
 
 while block_for_change; do
   echo Change detected
-  pyskel src
+  skeletonpy src
 done

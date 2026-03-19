@@ -17,7 +17,7 @@ generate_summary() {
     shift
     local temp_file=$(mktemp)
     # Using zsh arrays directly
-    pyskel "$@" -o "$temp_file"
+    skeletonpy "$@" -o "$temp_file"
     cat skel_intro.txt "$temp_file" > "$output_file"
     rm "$temp_file"
     post_process_skel "$output_file"
