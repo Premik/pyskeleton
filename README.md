@@ -2,6 +2,19 @@
 
 PySkeleton is a Python utility for code analysis and summarization. It parses Python source code to generate a compact overview, which is particularly useful for reducing the context size when working with Large Language Models (LLMs). By providing a summarized version of the code, it helps improve the performance of AI-assisted coding and reduces token usage.
 
+## Motivation
+
+PySkeleton is designed as a fast, pure code-driven alternative to complex local indexers (like those used in Continue or Cursor) for developers who want a lightweight, zero-overhead solution. It serves as an companion for Agentic Frameworks (by providing them with a highly accurate map of your Python repository.
+
+Why use PySkeleton over full-context stuffing or maintaining local indexes?
+
+* **Zero Overhead Code Mapping:** Code changes frequently during development. Instead of maintaining complex embeddings, local vector databases, or dealing with expensive re-indexing processes, PySkeleton runs instantly and entirely locally without LLMs.
+* **Focused Context:** Pumping entire repositories into the prompt window often leads to the "lost in the middle" phenomenon, where models overlook pieces of the context. A concise skeleton limits irrelevant information, which helps smaller local models and large models alike focus on what actually matters.
+* **Cost and Speed:** Passing a compact skeleton instead of full source files means significantly fewer input tokens. This directly translates to lower API costs and faster responses.
+* **Perfect for Agentic Workflows:** The generated summary contains original file names and precise line numbers down to class-level resolution.
+
+![side_by_side_example](doc/example-sbs.png)
+
 ## Quick Start
 
 From your project's root directory, run `pyskel` with the path to your source code:

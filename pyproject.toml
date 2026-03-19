@@ -1,17 +1,18 @@
 [project]
 name = "pyskeleton"
 version = "1.0.0"
-
-[project.urls]
-Homepage = "https://github.com/Premik/AnkiVocb/pyskeleton"
-Repository = "https://github.com/Premik/AnkiVocb/pyskeleton"
-Issues = "https://github.com/Premik/AnkiVocb/pyskeleton/issues"
-
+readme = "README.md"
 
 dependencies = [
     "jedi",
     "pathspec",
 ]
+
+[project.urls]
+Homepage = "https://github.com/Premik/pyskeleton"
+Repository = "https://github.com/Premik/pyskeleton"
+Issues = "https://github.com/Premik/pyskeleton/issues"
+
 
 [project.scripts]
 pyskel = "app:main"
